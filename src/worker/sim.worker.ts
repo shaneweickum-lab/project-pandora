@@ -1,27 +1,38 @@
 /// <reference lib="webworker" />
 import { Experiment, type RunControl } from '../engine/experiment';
 import { MockAdapter } from '../ai/mock';
+import { LocalAdapter } from '../models/local-adapter';
+import type { GenResult } from '../models/engine';
 import type { ExperimentConfig } from '../engine/types';
 
 // The simulation runs off the main thread so the mobile UI never blocks.
 const control: RunControl = { paused: false, stop: false };
 let exp: Experiment | null = null;
+const rpc = new Map<number, { res: (r: GenResult) => void; rej: (e: Error) => void }>(); let rid = 1;
 
 self.onmessage = async (e: MessageEvent) => {
   const m = e.data;
   if (m.type === 'pause') control.paused = true;
   else if (m.type === 'resume') control.paused = false;
   else if (m.type === 'stop') control.stop = true;
+  else if (m.type === 'inferResult') { const p = rpc.get(m.rid); rpc.delete(m.rid); if (m.error) p?.rej(new Error(m.error)); else p?.res(m.r); }
   else if (m.type === 'intervene') { try { exp?.queueIntervention(m.kind); } catch (err) { (self as unknown as Worker).postMessage({ type: 'error', message: (err as Error).message }); } }
   else if (m.type === 'run') {
     const cfg = m.cfg as ExperimentConfig;
-    exp = new Experiment(cfg, new MockAdapter({ seed: cfg.seed, corruptRate: m.corruptRate ?? 0 }));
+    const mc = cfg.model;
+    // Local model: generation is delegated to the main thread's inference worker over RPC.
+    const adapter = mc
+      ? new LocalAdapter(mc.id, `LOCAL MODEL ${mc.id}@${mc.revision.slice(0, 8)} (${mc.dtype}, ${mc.device})`,
+          (prompt, g) => new Promise<GenResult>((res, rej) => { const id = rid++; rpc.set(id, { res, rej }); (self as unknown as Worker).postMessage({ type: 'infer', rid: id, prompt, g }); }),
+          { temperature: mc.temperature, topP: mc.topP, maxNewTokens: mc.maxNewTokens })
+      : new MockAdapter({ seed: cfg.seed, corruptRate: m.corruptRate ?? 0 });
+    exp = new Experiment(cfg, adapter);
     try {
       await exp.run({
         control,
         sink: { onTurn: async rec => { (self as unknown as Worker).postMessage({ type: 'turn', rec }); await new Promise(r => setTimeout(r, 0)); } },
       });
-      (self as unknown as Worker).postMessage({ type: 'done', summary: exp.summary() });
+      (self as unknown as Worker).postMessage({ type: 'done', summary: exp.summary(), inference: adapter instanceof LocalAdapter ? adapter.stats : null });
     } catch (err) { (self as unknown as Worker).postMessage({ type: 'error', message: (err as Error).message }); }
   }
 };

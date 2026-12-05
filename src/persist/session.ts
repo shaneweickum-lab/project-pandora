@@ -27,8 +27,8 @@ export function newMeta(id: string, cfg: ExperimentConfig, adapter: AIAdapter, g
 
 export async function persistTurn(store: PandoraStore, id: string, rec: TurnRecord) { await store.appendTurn(id, rec); }
 
-export async function finalizeMeta(store: PandoraStore, meta: ExperimentMeta, summary: ExperimentSummary) {
-  await store.saveMeta({ ...meta, updatedAt: new Date().toISOString(), status: summary.status, summary });
+export async function finalizeMeta(store: PandoraStore, meta: ExperimentMeta, summary: ExperimentSummary, inference?: ExperimentMeta['inference']) {
+  await store.saveMeta({ ...meta, updatedAt: new Date().toISOString(), status: summary.status, summary, ...(inference ? { inference } : {}) });
 }
 
 /** Run an experiment, persisting every turn atomically and a final summary. */

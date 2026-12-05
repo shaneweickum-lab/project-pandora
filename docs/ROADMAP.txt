@@ -28,13 +28,19 @@ PHASE 2 - MOBILE APP
 [ ] Custom personality editor and prompt versioning UI
 [ ] Scenario editor
 
-PHASE 3 - LOCAL AI INFERENCE (NOT STARTED)
-[ ] WebGPU adapter-limit inspection beyond the capability panel (Lab tab shows detection only)
-[ ] Model Laboratory, Hugging Face discovery, pinned revisions, download manager
-[ ] Transformers.js / ONNX Runtime Web / WebLLM adapters
-[ ] Benchmark profiler
-NOTE: no model compatibility is claimed anywhere in the app. The adapter interface
-(src/ai/adapter.ts) is the integration point; the engine does not depend on any library.
+PHASE 3 - LOCAL AI INFERENCE (IMPLEMENTED, BROWSER-UNVERIFIED)
+[x] Model Laboratory: Hugging Face search/lookup, pinned revisions, compatibility cards, confirm-before-download,
+    progress/cancel, cache list/remove, device capability panel
+[x] Transformers.js (ONNX Runtime Web) adapter in a worker; LocalAdapter feeds the normal validate/repair/no-action pipeline
+[x] Benchmark profiler (fixed standard prompts: validity, repair rate, TTFT, tokens/sec)
+[x] Context-budget trimming for small-context models
+[ ] WebLLM adapter (not wired)
+[ ] WebGPU adapter-limit inspection beyond detection
+VERIFIED: unit tests with fake generators; one real model download and generation in Node.
+NOT VERIFIED: in-browser WebGPU/WASM inference, mobile memory behavior. A 135M model produced 0% valid
+decisions in the Node test. Structured-output support is "untested" until benchmarked. Transformers.js
+has no sampling seed, so local-model runs are recorded and replayable but not re-generable.
+First load fetches the ORT wasm from a CDN (internet required); the build also emits a ~27 MB wasm asset.
 
 PHASE 4 - RESEARCH
 [x] Whisper / Trust / Regent templates (spec text verbatim)

@@ -38,7 +38,9 @@ ASSUMPTIONS AND LIMITATIONS (be skeptical of any number below)
 - Interventions are limited to six predefined events; every one is recorded and flags the run.
 - Bluetooth: browsers cannot send files to another phone by themselves (Web Bluetooth is GATT-only). The
   app uses the OS share sheet (which may offer Bluetooth/AirDrop/Nearby Share) and a LAN relay script.
-- No real inference exists yet (Phase 3). No model compatibility, speed or memory numbers are claimed.
+- Local inference (Phase 3) exists but is only Node-verified. Compatibility is assessed from model metadata and
+  structured-output support is always reported as untested until the benchmark runs. Local runs cannot be
+  regenerated from a seed (no sampling seed); they replay from recorded raw responses.
 - County/state/nation tiers exist only as the geographic entity model and aggregation function.
 
 SAFETY BOUNDARY

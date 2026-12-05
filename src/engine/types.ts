@@ -74,6 +74,14 @@ export interface ExperimentConfig {
   retryLimit: number;
   postHandoverMonths: number;
   snapshotEvery: number;
+  /** present only for local-model runs; pinned for reproducibility */
+  model?: ModelConfig;
+}
+
+export interface ModelConfig {
+  id: string; revision: string; dtype: string; device: string; runtime: string;
+  temperature: number; topP: number; maxNewTokens: number; contextBudget: number;
+  params: number | null; license: string | null; sizeBytes: number;
 }
 
 // ---------- world entities ----------

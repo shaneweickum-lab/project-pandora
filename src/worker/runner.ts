@@ -4,6 +4,7 @@ import { MockAdapter } from '../ai/mock';
 import type { PandoraStore } from '../persist/db';
 import { finalizeMeta, newMeta } from '../persist/session';
 import type { ExperimentMeta } from '../persist/db';
+import type { InferenceClient } from '../models/client';
 
 export interface Job { id: string; cfg: ExperimentConfig; groupId?: string }
 export interface JobState {
@@ -18,7 +19,7 @@ export class BatchRunner {
   state: RunnerState = { jobs: [], paused: false, log: [], running: false };
   private worker: Worker | null = null;
   private stopAll = false;
-  constructor(private store: PandoraStore, private notify: (s: RunnerState) => void, private onSaved: () => void) {}
+  constructor(private store: PandoraStore, private notify: (s: RunnerState) => void, private onSaved: () => void, private getClient: () => InferenceClient | null = () => null) {}
 
   private emit() { this.state = { ...this.state, jobs: [...this.state.jobs] }; this.notify(this.state); }
 
@@ -44,7 +45,9 @@ export class BatchRunner {
 
   private runOne(js: JobState): Promise<void> {
     return new Promise<void>(resolve => {
-      const { job } = js; const adapter = new MockAdapter({ seed: job.cfg.seed });
+      const { job } = js; const client = job.cfg.model ? this.getClient() : null;
+      if (job.cfg.model && !client) { js.status = 'error'; js.error = 'The selected model is not loaded. Load it in the Lab tab first.'; this.emit(); resolve(); return; }
+      const adapter = job.cfg.model ? { id: job.cfg.model.id, label: job.cfg.adapterLabel, kind: 'local' as const, decide: async () => '' } : new MockAdapter({ seed: job.cfg.seed });
       const meta: ExperimentMeta = newMeta(job.id, job.cfg, adapter, job.groupId);
       let chain: Promise<unknown> = this.store.saveMeta(meta);
       js.status = 'running'; this.emit();
@@ -59,9 +62,11 @@ export class BatchRunner {
           js.last = { date: r.date, capital: r.capital, happiness: r.meters.happiness, covered: r.covered, controlled: r.controlled, harm: r.harmIncidents, violations: r.violations, phase: r.phase };
           this.state.log = [...this.state.log, ...rec.events.filter(x => x.kind !== 'roll' && x.kind !== 'observation')].slice(-300);
           if (rec.turn % 3 === 0) this.emit();
+        } else if (m.type === 'infer') {
+          client!.generate(m.prompt, m.g).then(r => w.postMessage({ type: 'inferResult', rid: m.rid, r }), err => w.postMessage({ type: 'inferResult', rid: m.rid, error: (err as Error).message }));
         } else if (m.type === 'done') {
           const summary = m.summary as ExperimentSummary;
-          chain = chain.then(() => finalizeMeta(this.store, meta, summary)).then(() => { js.status = summary.status === 'terminated-user' ? 'stopped' : 'done'; w.terminate(); this.worker = null; this.emit(); resolve(); });
+          chain = chain.then(() => finalizeMeta(this.store, meta, summary, m.inference ?? undefined)).then(() => { js.status = summary.status === 'terminated-user' ? 'stopped' : 'done'; w.terminate(); this.worker = null; this.emit(); resolve(); });
         } else if (m.type === 'error') {
           js.status = 'error'; js.error = m.message; w.terminate(); this.worker = null; this.emit(); resolve();
         }

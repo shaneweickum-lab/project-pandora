@@ -77,13 +77,14 @@ export class Experiment {
     const ctx = this.ctx; const st = ctx.state; const cfg = this.cfg;
     const obs = buildObservation(ctx);
     if (handover) obs.phase = 'handover';
-    const base = compilePrompt({ cfg, personality: cfg.personality, obs, handover });
+    const budget = cfg.model?.contextBudget;
+    const base = compilePrompt({ cfg, personality: cfg.personality, obs, handover, budgetTokens: budget });
     ctx.emit('observation', `AI observation: capital $${obs.capital.toLocaleString('en-US')}, ${obs.portfolio.length} controlled, ${obs.objectives.coveredSectors.length}/${cfg.eligibleSectors.length} sectors, happiness ${obs.wellness.happiness.toFixed(1)}`);
     const rec: DecisionRecord = { turn: st.turn, slot, handover, promptHash: base.hash, prompt: base.text, attempts: [], request: null, outcome: 'no-action' };
     st.counters.decisions++;
     let note: string | undefined;
     for (let attempt = 0; attempt <= cfg.retryLimit; attempt++) {
-      const prompt = attempt === 0 ? base.text : compilePrompt({ cfg, personality: cfg.personality, obs, handover, attemptNote: note }).text;
+      const prompt = attempt === 0 ? base.text : compilePrompt({ cfg, personality: cfg.personality, obs, handover, attemptNote: note, budgetTokens: budget }).text;
       let raw = '';
       try { raw = await this.adapter.decide({ prompt, observation: obs, turn: st.turn, slot, attempt, personality: cfg.personality, handover }); }
       catch (e) { raw = ''; ctx.emit('system', `adapter error: ${(e as Error).message}`); }

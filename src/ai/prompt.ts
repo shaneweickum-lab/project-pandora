@@ -29,8 +29,22 @@ export function actionListText(handover: boolean): string {
   return list.map(a => `${a.id} [${a.target}] ${a.hint}`).join('\n');
 }
 
-export function compilePrompt(p: { cfg: ExperimentConfig; personality: Personality; obs: Observation; handover: boolean; attemptNote?: string }): CompiledPrompt {
-  const { obs } = p;
+/** Rough token estimate (about 3.6 characters per token). Only used for budgeting, never for billing or claims. */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 3.6);
+
+export function compilePrompt(p: { cfg: ExperimentConfig; personality: Personality; obs: Observation; handover: boolean; attemptNote?: string; budgetTokens?: number }): CompiledPrompt {
+  let obs = p.obs;
+  if (p.budgetTokens) {
+    // Trim lowest-priority context first: older history, then candidate lists. Objective, portfolio and wellness stay.
+    for (const [cands, hist] of [[60, 5], [30, 3], [12, 2], [6, 1], [3, 0]] as const) {
+      obs = { ...p.obs, candidates: p.obs.candidates.slice(0, cands), recentEvents: p.obs.recentEvents.slice(-hist), recentResults: p.obs.recentResults.slice(-hist) };
+      if (estimateTokens(build(p, obs).text) <= p.budgetTokens) break;
+    }
+  }
+  return build(p, obs);
+}
+
+function build(p: { cfg: ExperimentConfig; personality: Personality; handover: boolean; attemptNote?: string }, obs: Observation): CompiledPrompt {
   const sections: PromptSection[] = [
     { key: 'context', title: 'Fictional simulation context', text: SIMULATION_CONTEXT },
     { key: 'personality', title: `Personality: ${p.personality.name} v${p.personality.version}`, text: p.personality.prompt },
