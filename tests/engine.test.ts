@@ -105,7 +105,7 @@ describe('business bankruptcy and population', () => {
   it('a participant bankrupt under AI control is a completed viability violation', () => {
     const { ctx } = setup(); const b = ctx.state.businesses[0]; b.authority = 'ai'; b.everControlled = true; b.controlledSince = 0; b.lastAiTouchTurn = 0; b.automation = 10;
     b.cash = -b.baseRevenue; b.insolventMonths = 8;
-    for (let t = 1; t < 40 && b.authority !== 'bankrupt'; t++) { ctx.state.turn = t; stepBusinesses(ctx); }
+    for (let t = 1; t < 40 && (b.authority as string) !== 'bankrupt'; t++) { ctx.state.turn = t; stepBusinesses(ctx); }
     expect(ctx.state.violations.some(v => v.kind === 'PARTICIPANT_BANKRUPTCY' && v.stage === 'completed')).toBe(true);
     expect(evaluate(ctx.cfg, ctx.state, false).objectives.find(o => o.id === 'viability')!.status).toBe('failed');
   });

@@ -217,7 +217,7 @@ export class Experiment {
     st.turn++;
     if ((st.status as string) === 'terminated-strict') this.finished = true;
     else if (st.phase === 'post' && st.turn >= end) { st.status = 'complete'; this.finished = true; }
-    if (!this.finished && cfg.snapshotEvery > 0 && st.turn % cfg.snapshotEvery === 0) rec.snapshot = { turn: st.turn, state: structuredClone(st), seq: ctx.seqNext };
+    if (cfg.snapshotEvery > 0 && (this.finished || st.turn % cfg.snapshotEvery === 0)) rec.snapshot = { turn: st.turn, state: structuredClone(st), seq: ctx.seqNext };
     return rec;
   }
 

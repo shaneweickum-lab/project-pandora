@@ -74,7 +74,7 @@ describe('mock adapter labeling and determinism', () => {
     expect(r.summary.mock).toBe(true); expect(markdownReport(r.summary, r.rows, r.events)).toContain('MOCK-POLICY RUN');
   });
   it('three personalities on a matched seed complete full 2027-2050 runs and differ only through their decisions', async () => {
-    const res = [];
+    const res: Awaited<ReturnType<typeof runExperiment>>[] = [];
     for (const p of PERSONALITIES) res.push(await runExperiment(mkCfg({}, p), new MockAdapter({ seed: 'seed-1' })));
     for (const r of res) { expect(r.summary.status).toBe('complete'); expect(r.rows.length).toBe(300); expect(r.rows[287].date).toBe('2050-12'); expect(r.summary.handover.engineTerminatedTurn).toBe(288); }
     const hashes = new Set(res.map(r => r.summary.stateHash)); expect(hashes.size).toBe(3);
