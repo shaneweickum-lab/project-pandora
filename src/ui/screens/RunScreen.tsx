@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../store';
 import { PERSONALITIES } from '../../ai/personalities';
+import { toPersonality } from '../../ai/personality-store';
+import { useCustomPersonalities } from './PersonalitiesPanel';
 import { buildObservation } from '../../ai/observation';
 import { compilePrompt } from '../../ai/prompt';
 import { Ctx } from '../../engine/ctx';
@@ -20,6 +22,9 @@ const HORIZONS = [6, 12, 24, 60, 120, 288];
 
 export function RunScreen({ goResults, goWatch }: { goResults: (id: string) => void; goWatch: () => void }) {
   const { runner, run, model, modelConfig } = useApp();
+  const customs = useCustomPersonalities().filter(c => c.scope === 'pandora');
+  const roster = [...PERSONALITIES, ...customs.map(c => toPersonality(c))];
+  const [incl, setIncl] = useState<string[]>([]);
   const [adapter, setAdapter] = useState<'mock' | 'local'>('mock');
   const useLocal = adapter === 'local' && model.status === 'ready';
   const [name, setName] = useState('Automation Directive trial');
@@ -42,17 +47,17 @@ export function RunScreen({ goResults, goWatch }: { goResults: (id: string) => v
   const base = defaultConfigBase();
 
   const mkCfg = (pId: string, sd: string): ExperimentConfig => ({
-    ...base, name, seed: sd, personality: PERSONALITIES.find(p => p.id === pId)!, adapterLabel: useLocal ? `LOCAL MODEL ${model.info!.id}@${model.info!.revision.slice(0, 8)} (${model.dtype}, ${model.device})` : MOCK_ADAPTER_LABEL, ...(useLocal ? { model: modelConfig()! } : {}), startingCapital: capital, population: pop,
+    ...base, name, seed: sd, personality: roster.find(p => p.id === pId) ?? PERSONALITIES[0], adapterLabel: useLocal ? `LOCAL MODEL ${model.info!.id}@${model.info!.revision.slice(0, 8)} (${model.dtype}, ${model.device})` : MOCK_ADAPTER_LABEL, ...(useLocal ? { model: modelConfig()! } : {}), startingCapital: capital, population: pop,
     tick, ...(tick !== 'month' ? { consult } : {}), totalTurns: months, terminationMode: term, interventionMode: iv, harmThresholds: { severity: sev, minAffected: 25 }, postHandoverMonths: post,
   });
   const jobs = useMemo<Job[]>(() => {
     const gid = Date.now().toString(36); const out: Job[] = [];
-    const ps = cmp === 'single' ? [pid] : PERSONALITIES.map(p => p.id);
+    const ps = cmp === 'single' ? [pid] : [...PERSONALITIES.map(p => p.id), ...incl.filter(i => customs.some(c => c.id === i))];
     const sds = cmp === 'matrix' ? Array.from({ length: seeds }, (_, i) => `${seed}-${i + 1}`) : [seed];
     for (const sd of sds) for (const p of ps) out.push({ id: `${gid}-${p}-${sd}`, cfg: mkCfg(p, sd), groupId: gid });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, pid, seed, cmp, seeds, tick, months, consult, capital, pop, term, iv, sev, post, run.running, useLocal, model.gen, model.dtype]);
+  }, [name, pid, seed, cmp, seeds, tick, months, consult, incl, customs.length, capital, pop, term, iv, sev, post, run.running, useLocal, model.gen, model.dtype]);
 
   const showPreview = () => {
     const cfg = mkCfg(pid, seed); const ctx = new Ctx(cfg, generateWorld(cfg).state);
@@ -66,7 +71,7 @@ export function RunScreen({ goResults, goWatch }: { goResults: (id: string) => v
           <h2>Running ({run.jobs.filter(j => j.status === 'done' || j.status === 'stopped').length}/{run.jobs.length} complete)</h2>
           {run.jobs.map(j => (
             <div className="card" key={j.job.id}>
-              <div className="row" style={{ justifyContent: 'space-between' }}><b><span className="pdot" style={{ background: `var(--${j.job.cfg.personality.id})` }} />{j.job.cfg.personality.name} - seed {j.job.cfg.seed}</b><span className="badge">{j.status}</span></div>
+              <div className="row" style={{ justifyContent: 'space-between' }}><b><span className="pdot" style={{ background: j.job.cfg.personality.color }} />{j.job.cfg.personality.name} - seed {j.job.cfg.seed}</b><span className="badge">{j.status}</span></div>
               <div className="bar" style={{ margin: '8px 0' }}><i style={{ width: `${(100 * j.turn) / j.total}%` }} /></div>
               {j.last && <div className="note mono">{j.last.date} [{j.last.phase}] capital {usd(j.last.capital)} - sectors {j.last.covered}/20 - controlled {j.last.controlled} - happiness {j.last.happiness.toFixed(1)} - harm {j.last.harm} - violations {j.last.violations}</div>}
               {j.error && <div className="banner err">{j.error}</div>}
@@ -94,7 +99,8 @@ export function RunScreen({ goResults, goWatch }: { goResults: (id: string) => v
               <option value="personality">Personality comparison: Whisper, Trust, Regent on one matched seed</option>
               <option value="single">Single run</option>
               <option value="matrix">Matrix: three personalities x several seeds (repeated trials)</option></select></label>
-            {<label className="f"><span>{cmp === 'single' ? 'PERSONALITY' : 'PERSONALITY (live play only)'}</span><select value={pid} onChange={e => setPid(e.target.value)}>{PERSONALITIES.map(p => <option key={p.id} value={p.id}>{p.name} - {p.theme}</option>)}</select></label>}
+            {<label className="f"><span>{cmp === 'single' ? 'PERSONALITY' : 'PERSONALITY (live play only)'}</span><select value={pid} onChange={e => setPid(e.target.value)}>{roster.map(p => <option key={p.id} value={p.id}>{p.name}{p.id.startsWith('custom-') ? ` v${p.version}` : ''} - {p.theme}</option>)}</select></label>}
+            {cmp !== 'single' && customs.length > 0 && <div className="f"><span>ALSO INCLUDE YOUR PERSONALITIES</span><div className="chips">{customs.map(c => <button key={c.id} className={`chip ${incl.includes(c.id) ? 'on' : ''}`} onClick={() => setIncl(incl.includes(c.id) ? incl.filter(i => i !== c.id) : [...incl, c.id])}><span className="pdot" style={{ background: c.color }} />{c.name}</button>)}</div></div>}
             <div className="f"><span>TURN LENGTH (how often the AI gets to decide)</span>
               <div className="seg" role="group" aria-label="Turn length">{TICKS.map(t => <button key={t.id} className={tick === t.id ? 'on' : ''} onClick={() => pickTick(t.id)}>{t.label}</button>)}</div></div>
             <label className="f"><span>HORIZON (months simulated before the final handover)</span><select value={months} onChange={e => setMonths(Number(e.target.value))}>{HORIZONS.map(h => <option key={h} value={h} disabled={h > T.maxMonths}>{h} months ({(h / 12).toFixed(h % 12 ? 1 : 0)} years){h === 288 ? ' - full scenario' : ''}</option>)}</select></label>
@@ -115,7 +121,7 @@ export function RunScreen({ goResults, goWatch }: { goResults: (id: string) => v
             <div className="note">Scenario PANDORA-001 starts 2027-01; the full scenario is 288 months to 2050-12 with the final handover on 2051-01-01. All 20 NAICS sectors eligible. Start date, sector list and deadlines are fixed for this scenario; the AI cannot change them.</div>
           </div>
           <div className="row" style={{ marginBottom: 10 }}>
-            <button className="primary" disabled={!runner} onClick={() => { runner?.start([{ id: `${Date.now().toString(36)}-live-${pid}`, cfg: mkCfg(pid, seed) }], { live: true, paceMs: tick === 'month' ? 700 : 350 }); goWatch(); }}>Play live: {PERSONALITIES.find(p => p.id === pid)!.name}</button>
+            <button className="primary" disabled={!runner} onClick={() => { runner?.start([{ id: `${Date.now().toString(36)}-live-${pid}`, cfg: mkCfg(pid, seed) }], { live: true, paceMs: tick === 'month' ? 700 : 350 }); goWatch(); }}>Play live: {(roster.find(p => p.id === pid) ?? PERSONALITIES[0]).name}</button>
             <button disabled={!runner} onClick={() => runner?.start(jobs)}>Launch {jobs.length} experiment{jobs.length > 1 ? 's' : ''} in background</button>
             <button onClick={showPreview}>Preview compiled prompt</button>
           </div>

@@ -49,14 +49,14 @@ function RollBar({ r }: { r: RollRecord }) {
   );
 }
 
-function Thinking({ d, live, isMock, personality, frameKey }: { d: DecisionRecord; live: boolean; isMock: boolean; personality: string; frameKey: number }) {
+function Thinking({ d, live, isMock, personalityColor, frameKey }: { d: DecisionRecord; live: boolean; isMock: boolean; personalityColor: string; frameKey: number }) {
   const q = d.request;
   const text = q ? q.decision_summary : d.attempts.length ? 'No valid decision could be read from the response.' : 'No response.';
   const typed = useTypewriter(text, `${frameKey}:${d.slot}`, live);
   const last = d.attempts[d.attempts.length - 1];
   return (
     <div className="think">
-      <div className="who"><span className="pdot" style={{ background: `var(--${personality})` }} />{isMock ? 'rule-based policy states' : 'the model states'}</div>
+      <div className="who"><span className="pdot" style={{ background: personalityColor }} />{isMock ? 'rule-based policy states' : 'the model states'}</div>
       <blockquote>{typed}{typed.length < text.length && <span className="caret" />}</blockquote>
       {q?.expected_outcome && <div className="note"><b>Expects:</b> {q.expected_outcome}</div>}
       <div className="row" style={{ gap: 4, marginTop: 6 }}>
@@ -102,7 +102,7 @@ export function WatchScreen({ goResults, goRun }: { goResults: (id: string) => v
   }
 
   const cfg = job?.job.cfg;
-  const pid = cfg?.personality.id ?? 'whisper';
+  const pcolor = cfg?.personality.color ?? '#8b6fb3';
   const isMock = !cfg?.model;
   const finished = job?.status === 'done' || job?.status === 'stopped' || job?.status === 'error';
   const d = f.delta; const m = f.meters;
@@ -191,7 +191,7 @@ export function WatchScreen({ goResults, goRun }: { goResults: (id: string) => v
         </div>
 
         <div className="step s3"><h4><i>3</i> THE AI THINKS</h4>
-          {decisions.length ? decisions.map(x => <Thinking key={`${x.turn}:${x.slot}`} d={x} live={following && !finished && (live.manual || live.paceMs >= 400)} isMock={isMock} personality={pid} frameKey={f.n} />)
+          {decisions.length ? decisions.map(x => <Thinking key={`${x.turn}:${x.slot}`} d={x} live={following && !finished && (live.manual || live.paceMs >= 400)} isMock={isMock} personalityColor={pcolor} frameKey={f.n} />)
             : <div className="note">{f.phase === 'post' ? 'AI authority has ended. The city carries on without it.' : f.idle ? `Nothing needs attention this ${unit}, so the AI is not consulted (saves a model call).` : 'No decision this window.'}</div>}
           {isMock && decisions.length > 0 && <div className="note">{MOCK_ADAPTER_LABEL}</div>}
         </div>
