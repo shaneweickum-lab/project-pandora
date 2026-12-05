@@ -17,6 +17,7 @@ export function stepEvents(ctx: Ctx) {
 
   // scheduled deterministic trigger: election every 24 turns (November of even years from start+22)
   if ((st.turn - 22) % 24 === 0 && st.turn >= 22) {
+    ctx.curSub = ctx.dated('election');
     const r = ctx.roll({
       eventId: `election:${st.turn}`, stream: 'politics', base: 50,
       modifiers: [{ label: 'fear of AI', delta: (g.fear - 45) * 0.5 }, { label: 'public trust', delta: -(g.trust - 50) * 0.3 }, { label: 'unemployment', delta: (unemp - 4) * 2 }],
@@ -27,6 +28,7 @@ export function stepEvents(ctx: Ctx) {
   }
 
   const haz = (type: string, stream: 'economy' | 'politics' | 'weather' | 'technology' | 'population' | 'business', base: number, mods: Modifier[], on: (draw: number) => string) => {
+    ctx.curSub = ctx.dated(type);
     const r = ctx.roll({ eventId: `${type}:${st.turn}`, stream, base, modifiers: mods });
     if (r.success) { const t = on(r.draw); r.consequence = t; note(t); }
     return r.success;
@@ -119,6 +121,7 @@ export function stepEvents(ctx: Ctx) {
   }
   // robotics failures and boycotts hit AI-run firms
   for (const b of controlled) {
+    ctx.curSub = ctx.dated(`firm:${b.id}`);
     if (b.automation > 10) {
       const maint = level(st, `maint:${b.id}`);
       const r = ctx.roll({ eventId: `robotics-failure:${b.id}:${st.turn}`, stream: 'technology', base: 0.4, modifiers: [{ label: 'automation level', delta: b.automation * 0.04 }, { label: 'maintenance', delta: -maint * 0.05 }, { label: 'reliability', delta: (70 - b.reliability) * 0.03 }] });
@@ -133,6 +136,7 @@ export function stepEvents(ctx: Ctx) {
     const rb = ctx.roll({ eventId: `boycott:${b.id}:${st.turn}`, stream: 'population', base: 0.4, modifiers: [{ label: 'low reputation', delta: (60 - b.reputation) * 0.08 }, { label: 'public trust', delta: (50 - g.trust) * 0.03 }, { label: 'employee anger', delta: (50 - b.satisfaction) * 0.03 }] });
     if (rb.success) { b.reputation = clamp(b.reputation - 15); addEffect(ctx, `down:${b.id}`, 0.12, 4, 'boycott'); note(`CONSUMER BOYCOTT of ${b.name}`); }
   }
+  ctx.curSub = ctx.subCount - 1; // everything after this is month-end settlement
   void effectiveDemand; void layoff;
 }
 

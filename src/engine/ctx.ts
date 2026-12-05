@@ -1,4 +1,5 @@
-import { dateLabel } from './calendar';
+import { dateLabel, windowCount, windowLabel } from './calendar';
+import { unit } from './rng';
 import { describeRoll, resolveRoll, type Modifier, type RollRecord } from './probability';
 import type { StreamId } from './rng';
 import type {
@@ -12,6 +13,9 @@ export class Ctx {
   private seq = 0;
   spent = 0; // spend this turn
   actionsUsed = 0;
+  /** current decision window inside the month, and how many windows the month has (1 in month mode) */
+  curSub = 0;
+  subCount = 1;
   constructor(public cfg: ExperimentConfig, public state: WorldState, seqStart = 0) { this.seq = seqStart; }
 
   get seed() { return this.cfg.seed; }
@@ -21,9 +25,17 @@ export class Ctx {
   emit(kind: LogEvent['kind'], text: string, data?: unknown) {
     this.events.push({
       seq: this.seq++, turn: this.state.turn,
-      date: dateLabel(this.cfg.startYear, this.cfg.startMonth, this.state.turn), kind, text, data,
+      date: this.subCount > 1 ? windowLabel(this.cfg, this.state.turn, this.curSub) : dateLabel(this.cfg.startYear, this.cfg.startMonth, this.state.turn), kind, text, data,
+      ...(this.subCount > 1 ? { sub: this.curSub } : {}),
     });
   }
+
+  /** Deterministic day/week-of-month on which an independent world event is dated (0 in month mode). */
+  dated(key: string): number {
+    if (this.subCount <= 1) return 0;
+    return Math.min(this.subCount - 1, Math.floor(unit(this.seed, 'politics', `date:${this.state.turn}:${key}`) * this.subCount));
+  }
+  setMonth(turn: number) { this.subCount = windowCount(this.cfg, turn); this.curSub = this.subCount - 1; }
 
   roll(spec: { eventId: string; stream: StreamId; base: number; modifiers?: Modifier[] }, consequence?: (r: RollRecord) => string): RollRecord {
     const r = resolveRoll(this.seed, this.state.turn, spec);

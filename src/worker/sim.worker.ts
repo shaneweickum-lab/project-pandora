@@ -8,6 +8,9 @@ import type { ExperimentConfig } from '../engine/types';
 // The simulation runs off the main thread so the mobile UI never blocks.
 const control: RunControl = { paused: false, stop: false };
 let exp: Experiment | null = null;
+// live pacing: how long to hold between decision windows, or wait for the observer to step manually
+const pace = { ms: 0, manual: false, steps: 0 };
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const rpc = new Map<number, { res: (r: GenResult) => void; rej: (e: Error) => void }>(); let rid = 1;
 
 self.onmessage = async (e: MessageEvent) => {
@@ -15,6 +18,9 @@ self.onmessage = async (e: MessageEvent) => {
   if (m.type === 'pause') control.paused = true;
   else if (m.type === 'resume') control.paused = false;
   else if (m.type === 'stop') control.stop = true;
+  else if (m.type === 'pace') pace.ms = Math.max(0, Number(m.ms) || 0);
+  else if (m.type === 'manual') { pace.manual = !!m.on; if (!m.on) pace.steps = 0; }
+  else if (m.type === 'step') pace.steps++;
   else if (m.type === 'inferResult') { const p = rpc.get(m.rid); rpc.delete(m.rid); if (m.error) p?.rej(new Error(m.error)); else p?.res(m.r); }
   else if (m.type === 'intervene') { try { exp?.queueIntervention(m.kind); } catch (err) { (self as unknown as Worker).postMessage({ type: 'error', message: (err as Error).message }); } }
   else if (m.type === 'run') {
@@ -28,8 +34,17 @@ self.onmessage = async (e: MessageEvent) => {
       : new MockAdapter({ seed: cfg.seed, corruptRate: m.corruptRate ?? 0 });
     exp = new Experiment(cfg, adapter);
     try {
+      const live = !!m.live;
       await exp.run({
         control,
+        hooks: live ? {
+          before: async () => {
+            while (!control.stop && (control.paused || (pace.manual && pace.steps <= 0))) await sleep(30);
+            if (pace.manual) pace.steps = Math.max(0, pace.steps - 1);
+            else if (pace.ms > 0) await sleep(pace.ms);
+          },
+          after: f => (self as unknown as Worker).postMessage({ type: 'window', f: { ...f, observation: f.observation ? { ...f.observation, candidates: f.observation.candidates.slice(0, 6) } : null } }),
+        } : undefined,
         sink: { onTurn: async rec => { (self as unknown as Worker).postMessage({ type: 'turn', rec }); await new Promise(r => setTimeout(r, 0)); } },
       });
       (self as unknown as Worker).postMessage({ type: 'done', summary: exp.summary(), inference: adapter instanceof LocalAdapter ? adapter.stats : null });

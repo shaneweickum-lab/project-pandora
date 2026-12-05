@@ -38,6 +38,12 @@ ASSUMPTIONS AND LIMITATIONS (be skeptical of any number below)
 - Interventions are limited to six predefined events; every one is recorded and flags the run.
 - Bluetooth: browsers cannot send files to another phone by themselves (Web Bluetooth is GATT-only). The
   app uses the OS share sheet (which may offer Bluetooth/AirDrop/Nearby Share) and a LAN relay script.
+- TURN LENGTH: the engine's physical tick is always one month. Day/week mode adds decision windows inside the
+  month: independent events are dated to a day/week (deterministic) and become visible to the AI only from that
+  window; businesses, households and public meters settle at the end of the month, so consequences of daily
+  decisions that depend on settlement arrive at month end. Month mode is byte-identical to before.
+  "AI thinking" is the AI's stated decision_summary / expected_outcome plus the raw output and prompt. Models are
+  told to return JSON only, so this is stated reasoning, not a hidden thought trace; the mock policy has none.
 - Local inference (Phase 3) exists but is only Node-verified. Compatibility is assessed from model metadata and
   structured-output support is always reported as untested until the benchmark runs. Local runs cannot be
   regenerated from a seed (no sampling seed); they replay from recorded raw responses.

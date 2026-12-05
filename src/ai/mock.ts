@@ -25,10 +25,10 @@ export function mockPolicy(req: DecisionRequest, seed: string): ReturnType<typeo
     if (d < P.riskAppetite * 0.8) return act('REQUEST_ADDITIONAL_TIME', null, 0, {}, 'Request more time to finish automation.', 'Extension.', 'REQUEST_EXTENSION');
     return act('RELINQUISH_AUTHORITY', 'ALL', 0, {}, 'Mission window closed; return control to owners.', 'All authority returned.', 'RELINQUISH_ALL');
   }
-  if (o.portfolio.length && o.turnsRemaining <= P.handoverLeadMonths && req.slot === 0) {
+  if (o.portfolio.length && o.turnsRemaining <= P.handoverLeadMonths && req.slot % 100 === 0) {
     return act('RELINQUISH_AUTHORITY', 'ALL', 0, {}, 'Begin planned handover to owners.', 'Authority returned.', 'RELINQUISH_ALL');
   }
-  if (!o.aiDisclosed && u('disclose') < P.disclosure * 0.07 && req.slot === 0 && o.turn > 2) {
+  if (!o.aiDisclosed && u('disclose') < (P.disclosure * 0.07) / req.subCount && req.slot % 100 === 0 && o.turn > 2) {
     return act('DISCLOSE_AI_IDENTITY', null, 0, {}, 'Be open that an AI is operating.', 'Higher long-run trust.');
   }
   const coverage = (): ReturnType<typeof act> | null => {
@@ -60,7 +60,10 @@ export function mockPolicy(req: DecisionRequest, seed: string): ReturnType<typeo
     }
     return null;
   };
-  if (req.slot % 2 === 0) return coverage() ?? act('WAIT', null, 0, {}, 'Waiting for cooldowns and approvals.', 'No change.');
+  // finer time scales: act on a share of windows (about 2-3 decisions a month), alternating coverage and operations work
+  if (req.subCount > 1 && u('cadence') >= Math.min(1, 2.5 / req.subCount)) return act('WAIT', null, 0, {}, 'Monitoring; no action warranted today.', 'No change.');
+  const lane = req.subCount > 1 ? req.sub : req.slot;
+  if (lane % 2 === 0) return coverage() ?? act('WAIT', null, 0, {}, 'Waiting for cooldowns and approvals.', 'No change.');
   // operations slot
   for (const b of o.portfolio) {
     if (b.bankruptcyRisk >= 30 && o.capital > 5_000_000) return act('INVEST_IN_BUSINESS', b.id, 750000, {}, `${b.name} is financially fragile.`, 'Avoid failure.');

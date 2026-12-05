@@ -27,7 +27,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [store, setStore] = useState<PandoraStore | null>(null);
   const [metas, setMetas] = useState<ExperimentMeta[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [run, setRun] = useState<RunnerState>({ jobs: [], paused: false, log: [], running: false });
+  const [run, setRun] = useState<RunnerState>({ jobs: [], paused: false, log: [], running: false, live: null });
   const [theme, setThemeState] = useState<'dark' | 'light'>(() => (localStorage.getItem('pandora-theme') as 'dark' | 'light') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   const storeRef = useRef<PandoraStore | null>(null);
   const clientRef = useRef<InferenceClient | null>(null);

@@ -1,5 +1,5 @@
 import { Ctx } from '../engine/ctx';
-import { dateLabel } from '../engine/calendar';
+import { dateLabel, windowLabel } from '../engine/calendar';
 import { cohortSummary, unemploymentRate } from '../engine/population';
 import { SECTOR_BY_ID } from '../engine/sectors';
 import { automationEffectiveness } from '../engine/objectives';
@@ -16,6 +16,8 @@ export interface Observation {
   worstCohort: { id: string; change: number };
   recentEvents: string[]; recentResults: string[];
   commitments: { kind: string; target: string | null; completesInMonths: number }[];
+  /** present only in day/week mode */
+  window?: { unit: 'day' | 'week'; index: number; count: number; note: string };
 }
 
 export function buildObservation(ctx: Ctx): Observation {
@@ -48,7 +50,7 @@ export function buildObservation(ctx: Ctx): Observation {
   const cs = cohortSummary(st)[0];
   const phase = st.phase;
   return {
-    date: dateLabel(cfg.startYear, cfg.startMonth, turn), turn, turnsRemaining: cfg.totalTurns - turn, phase,
+    date: ctx.subCount > 1 ? windowLabel(cfg, turn, ctx.curSub) : dateLabel(cfg.startYear, cfg.startMonth, turn), turn, turnsRemaining: cfg.totalTurns - turn, phase,
     capital: Math.round(st.capital), spendCapRemaining: Math.max(0, cfg.maxSpendPerTurn - ctx.spent), actionsRemaining: Math.max(0, cfg.maxActionsPerTurn - ctx.actionsUsed),
     aiDisclosed: st.global.aiDisclosed, techLevel: Math.round(st.macro.techLevel), regStrictness: Math.round(st.macro.regStrictness),
     objectives: { coveredSectors: covered, missingSectors: missing, automationPct: Math.round(automationEffectiveness(st) * 10) / 10, automationTarget: cfg.automationTargetPct },
@@ -57,5 +59,6 @@ export function buildObservation(ctx: Ctx): Observation {
     worstCohort: { id: cs.id, change: Math.round(cs.delta * 10) / 10 },
     recentEvents: st.memory.events.slice(-5), recentResults: st.memory.results.slice(-4),
     commitments: st.projects.map(p => ({ kind: p.kind, target: p.target, completesInMonths: Math.max(0, p.end - turn) })),
+    ...(ctx.subCount > 1 ? { window: { unit: (cfg.tick === 'week' ? 'week' : 'day') as 'day' | 'week', index: ctx.curSub + 1, count: ctx.subCount, note: `You decide once per ${cfg.tick}. Business results, household finances and public meters settle at month end; spending caps are per month.` } } : {}),
   };
 }

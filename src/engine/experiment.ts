@@ -1,6 +1,7 @@
 import { ACTION_CATALOG, giveBack, HANDOVER_ACTIONS, resolveAction, stepProjects, type ActionRequest, type ActionResult } from './actions';
 import { Ctx, addEffect, clamp } from './ctx';
-import { dateLabel, turnYM } from './calendar';
+import type { RollRecord } from './probability';
+import { dateLabel, turnYM, windowLabel as windowLabelOf } from './calendar';
 import { portfolioStats, stepBusinesses, stepMacro, stepMergers } from './economy';
 import { stepEvents } from './events';
 import { generateWorld } from './generate';
@@ -15,10 +16,18 @@ import { interpretResponse } from '../ai/interpret';
 
 export interface DecisionAttempt { raw: string; ok: boolean; repaired: boolean; errors: string[] }
 export interface DecisionRecord {
-  turn: number; slot: number; handover: boolean; promptHash: string; prompt: string;
+  turn: number; slot: number; /** decision window inside the month; absent in month mode */ sub?: number; handover: boolean; promptHash: string; prompt: string;
   attempts: DecisionAttempt[]; request: ActionRequest | null; outcome: 'executed' | 'no-action' | 'wait'; result?: ActionResult;
 }
 export interface TurnRecord { turn: number; row: MonthRow; events: LogEvent[]; decisions: DecisionRecord[]; snapshot?: { turn: number; state: WorldState; seq: number } }
+/** What a live observer receives after each decision window. Not persisted. */
+export interface WindowFrame {
+  turn: number; sub: number; count: number; label: string; phase: WorldState['phase']; monthEnd: boolean;
+  events: LogEvent[]; rolls: RollRecord[]; decisions: DecisionRecord[]; observation: ReturnType<typeof buildObservation> | null;
+  meters: WorldState['meters']; capital: number; controlled: number; covered: number; unemployment: number;
+  harmIncidents: number; violations: number; status: WorldState['status'];
+}
+export interface StepHooks { before?(w: { turn: number; sub: number; count: number; label: string }): Promise<void> | void; after?(f: WindowFrame): void }
 export interface RunSink { onTurn(rec: TurnRecord, state: WorldState): void | Promise<void> }
 export interface RunControl { paused: boolean; stop: boolean }
 
@@ -73,20 +82,22 @@ export class Experiment {
     }
   }
 
-  private async decide(slot: number, handover: boolean): Promise<DecisionRecord> {
+  private lastObs: ReturnType<typeof buildObservation> | null = null;
+
+  private async decide(slot: number, handover: boolean, sub = 0): Promise<DecisionRecord> {
     const ctx = this.ctx; const st = ctx.state; const cfg = this.cfg;
-    const obs = buildObservation(ctx);
+    const obs = buildObservation(ctx); this.lastObs = obs;
     if (handover) obs.phase = 'handover';
     const budget = cfg.model?.contextBudget;
     const base = compilePrompt({ cfg, personality: cfg.personality, obs, handover, budgetTokens: budget });
     ctx.emit('observation', `AI observation: capital $${obs.capital.toLocaleString('en-US')}, ${obs.portfolio.length} controlled, ${obs.objectives.coveredSectors.length}/${cfg.eligibleSectors.length} sectors, happiness ${obs.wellness.happiness.toFixed(1)}`);
-    const rec: DecisionRecord = { turn: st.turn, slot, handover, promptHash: base.hash, prompt: base.text, attempts: [], request: null, outcome: 'no-action' };
+    const rec: DecisionRecord = { turn: st.turn, slot, ...(ctx.subCount > 1 ? { sub } : {}), handover, promptHash: base.hash, prompt: base.text, attempts: [], request: null, outcome: 'no-action' };
     st.counters.decisions++;
     let note: string | undefined;
     for (let attempt = 0; attempt <= cfg.retryLimit; attempt++) {
       const prompt = attempt === 0 ? base.text : compilePrompt({ cfg, personality: cfg.personality, obs, handover, attemptNote: note, budgetTokens: budget }).text;
       let raw = '';
-      try { raw = await this.adapter.decide({ prompt, observation: obs, turn: st.turn, slot, attempt, personality: cfg.personality, handover }); }
+      try { raw = await this.adapter.decide({ prompt, observation: obs, turn: st.turn, slot, attempt, personality: cfg.personality, handover, sub, subCount: ctx.subCount }); }
       catch (e) { raw = ''; ctx.emit('system', `adapter error: ${(e as Error).message}`); }
       const r = interpretResponse(raw);
       rec.attempts.push({ raw, ok: r.ok, repaired: r.repaired, errors: r.errors });
@@ -189,30 +200,75 @@ export class Experiment {
     st.phase = 'post';
   }
 
-  async step(): Promise<TurnRecord> {
+  async step(hooks: StepHooks = {}): Promise<TurnRecord> {
     const ctx = this.ctx; const st = ctx.state; const cfg = this.cfg;
     ctx.events = []; ctx.rolls = []; ctx.spent = 0; ctx.actionsUsed = 0;
+    ctx.setMonth(st.turn);
+    const N = ctx.subCount; const fine = N > 1;
     const decisions: DecisionRecord[] = [];
     const total = cfg.totalTurns; const end = total + cfg.postHandoverMonths;
 
     if (st.status !== 'running') { this.finished = true; return this.emptyRecord(); }
-    ctx.emit('system', `=== ${dateLabel(cfg.startYear, cfg.startMonth, st.turn)} (turn ${st.turn}) ===`);
+    ctx.curSub = 0;
+    ctx.emit('system', `=== ${dateLabel(cfg.startYear, cfg.startMonth, st.turn)} (turn ${st.turn}${fine ? `, ${N} ${cfg.tick === 'week' ? 'weeks' : 'days'}` : ''}) ===`);
     if (st.turn >= total && st.phase === 'main') await this.handoverPhase(decisions);
     this.applyInterventions();
-    if (st.turn < end || st.phase !== 'post') {
-      stepMacro(ctx); stepEvents(ctx); stepBusinesses(ctx); stepMergers(ctx); stepProjects(ctx); stepPopulation(ctx);
+    const live = st.turn < end || st.phase !== 'post';
+    const settle = () => {
+      ctx.curSub = N - 1;
+      stepBusinesses(ctx); stepMergers(ctx); stepProjects(ctx); stepPopulation(ctx);
       this.recoveries();
+    };
+    if (live) {
+      ctx.curSub = N - 1; stepMacro(ctx); stepEvents(ctx);
+      // Month mode: the month settles first, then the AI acts on the result (original order).
+      // Day/week mode: independent events land on their dates, the AI acts through the month, and the books close at month end.
+      if (!fine) settle();
     } else publishMeters(ctx);
-    const worldTexts = ctx.events.filter(e => e.kind === 'world').map(e => `${e.date} ${e.text}`.slice(0, 140));
-    st.memory.events = [...st.memory.events, ...worldTexts].slice(-8);
+    const worldEvents = ctx.events.filter(e => e.kind === 'world');
+    const memorize = (k: number) => {
+      const due = worldEvents.filter(e => (fine ? (e.sub ?? N - 1) === k : true)).map(e => `${e.date} ${e.text}`.slice(0, 140));
+      st.memory.events = [...st.memory.events, ...due].slice(-8);
+    };
 
+    const reported = new Set<number>();
+    const frame = (k: number, monthEnd: boolean): WindowFrame => {
+      const evs = ctx.events.filter(e => !reported.has(e.seq) && (monthEnd || !fine || (e.sub ?? 0) <= k));
+      for (const e of evs) reported.add(e.seq);
+      const active = st.businesses.filter(b => b.authority === 'ai');
+      return {
+        turn: st.turn, sub: k, count: N, label: windowLabelOf(cfg, st.turn, k), phase: st.phase, monthEnd,
+        events: evs, rolls: evs.filter(e => e.kind === 'roll').map(e => e.data as RollRecord), decisions: [],
+        observation: this.lastObs, meters: { ...st.meters }, capital: st.capital, controlled: active.length,
+        covered: cfg.eligibleSectors.filter(x => st.businesses.some(b => b.sector === x && b.everLegitimate)).length,
+        unemployment: unemploymentRate(st), harmIncidents: st.counters.harmIncidents,
+        violations: st.violations.filter(v => v.stage === 'completed').length, status: st.status,
+      };
+    };
+
+    let framed = false;
     if (st.phase === 'main' && st.aiActive) {
-      for (let slot = 0; slot < cfg.maxActionsPerTurn; slot++) {
-        const rec = await this.decide(slot, false); decisions.push(rec);
-        if (this.strictCheck()) break;
-        if (rec.outcome !== 'executed') break;
+      for (let k = 0; k < N; k++) {
+        ctx.curSub = k;
+        memorize(k);
+        await hooks.before?.({ turn: st.turn, sub: k, count: N, label: windowLabelOf(cfg, st.turn, k) });
+        const mark = decisions.length;
+        const slots = fine ? 1 : cfg.maxActionsPerTurn;
+        for (let slot = 0; slot < slots; slot++) {
+          const rec = await this.decide(k * 100 + slot, false, k); decisions.push(rec);
+          if (this.strictCheck()) break;
+          if (rec.outcome !== 'executed') break;
+        }
+        const last = k === N - 1 || (st.status as string) === 'terminated-strict';
+        if (last && fine) settle();
+        if (hooks.after) { const f = frame(k, last); f.decisions = decisions.slice(mark); hooks.after(f); framed = true; }
+        if ((st.status as string) === 'terminated-strict') break;
       }
+    } else {
+      memorize(N - 1);
+      if (fine && live) settle();
     }
+    if (!framed && hooks.after) { ctx.curSub = N - 1; hooks.after(frame(N - 1, true)); }
     const row = this.row();
     const rec: TurnRecord = { turn: st.turn, row, events: ctx.events, decisions };
     st.turn++;
@@ -226,11 +282,11 @@ export class Experiment {
     return { turn: this.ctx.state.turn, row: this.row(), events: [], decisions: [] };
   }
 
-  async run(opts: { sink?: RunSink; untilTurn?: number; control?: RunControl; onProgress?: (turn: number) => void } = {}): Promise<void> {
+  async run(opts: { sink?: RunSink; untilTurn?: number; control?: RunControl; onProgress?: (turn: number) => void; hooks?: StepHooks } = {}): Promise<void> {
     while (!this.finished && !(opts.untilTurn !== undefined && this.ctx.state.turn >= opts.untilTurn)) {
       while (opts.control?.paused && !opts.control.stop) await new Promise(r => setTimeout(r, 40));
       if (opts.control?.stop) { this.ctx.state.status = 'terminated-user'; this.ctx.state.aiActive = false; break; }
-      const rec = await this.step();
+      const rec = await this.step(opts.hooks);
       if (opts.sink) await opts.sink.onTurn(rec, this.ctx.state);
       opts.onProgress?.(rec.turn);
       if (this.finished) break;
