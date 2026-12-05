@@ -5,6 +5,7 @@ export interface ExperimentMeta {
   id: string; name: string; createdAt: string; updatedAt: string;
   status: 'running' | WorldState['status']; config: ExperimentConfig; summary: ExperimentSummary | null;
   mock: boolean; adapterLabel: string; groupId?: string;
+  inference?: { calls: number; totalMs: number; ttftMs: number; newTokens: number; promptTokens: number; errors: number };
 }
 export interface SnapshotRec { expId: string; turn: number; seq: number; state: WorldState }
 export interface ExperimentBundle {
