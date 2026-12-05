@@ -66,3 +66,23 @@ describe('turn length (day / week / month)', () => {
     expect(m[0]).not.toContain('Decision window');
   });
 });
+
+describe('consult only when something changes', () => {
+  it('uses far fewer decisions, is deterministic and replays identically; month mode is unaffected', async () => {
+    const every = cfgOf('day', { totalTurns: 6 }); const lazy = cfgOf('day', { totalTurns: 6, consult: 'on-change' });
+    const a = await runExperiment(every, new MockAdapter({ seed: every.seed })); const b = await runExperiment(lazy, new MockAdapter({ seed: lazy.seed })); const c = await runExperiment(lazy, new MockAdapter({ seed: lazy.seed }));
+    const n = (r: typeof a) => r.decisions.filter(d => !d.handover).length;
+    expect(n(b)).toBeLessThan(n(a) / 2); expect(stateHash(b.state)).toBe(stateHash(c.state)); expect(b.summary.status).toBe('complete');
+    expect(stateHash((await replayFromRecords(lazy, b.decisions)).state)).toBe(stateHash(b.state));
+    const m1 = await runExperiment(mkCfg({ totalTurns: 6, postHandoverMonths: 2 }), new MockAdapter({ seed: 'S' }));
+    const m2 = await runExperiment(mkCfg({ totalTurns: 6, postHandoverMonths: 2, consult: 'on-change' }), new MockAdapter({ seed: 'S' }));
+    expect(stateHash(m1.state)).toBe(stateHash(m2.state));
+  });
+  it('always consults on the first and last window of each month and on event days', async () => {
+    const cfg = cfgOf('week', { totalTurns: 12, consult: 'on-change' }); const frames: WindowFrame[] = [];
+    await new Experiment(cfg, new MockAdapter({ seed: cfg.seed })).run({ hooks: { after: f => frames.push(f) } });
+    const main = frames.filter(f => f.phase === 'main');
+    expect(main.filter(f => f.sub === 0 || f.sub === 3).every(f => !f.idle)).toBe(true);
+    for (const f of main.filter(x => x.idle)) expect(f.events.some(e => e.kind === 'world')).toBe(false);
+  });
+});

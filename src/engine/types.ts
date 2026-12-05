@@ -76,6 +76,8 @@ export interface ExperimentConfig {
   snapshotEvery: number;
   /** Length of one decision window. The economy, population and independent events always settle monthly; day/week only add decision windows inside each month. Absent = 'month'. */
   tick?: 'month' | 'week' | 'day';
+  /** day/week only. 'on-change' consults the AI at the first and last window of a month and on any window where a world event lands; quiet windows wait without a model call. Absent = every window. */
+  consult?: 'every' | 'on-change';
   /** present only for local-model runs; pinned for reproducibility */
   model?: ModelConfig;
 }

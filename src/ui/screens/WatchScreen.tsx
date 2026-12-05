@@ -118,6 +118,7 @@ export function WatchScreen({ goResults, goRun }: { goResults: (id: string) => v
     const ds = x.decisions;
     if (x.delta.violations > 0) return 'viol';
     if (x.delta.harm > 0) return 'harm';
+    if (x.idle) return 'wait';
     if (ds.some(q => q.outcome === 'no-action')) return 'fail';
     if (ds.some(q => q.outcome === 'executed')) return ds.some(q => q.result?.status === 'ok') ? 'act' : 'fail';
     return 'wait';
@@ -191,7 +192,7 @@ export function WatchScreen({ goResults, goRun }: { goResults: (id: string) => v
 
         <div className="step s3"><h4><i>3</i> THE AI THINKS</h4>
           {decisions.length ? decisions.map(x => <Thinking key={`${x.turn}:${x.slot}`} d={x} live={following && !finished && (live.manual || live.paceMs >= 400)} isMock={isMock} personality={pid} frameKey={f.n} />)
-            : <div className="note">{f.phase === 'post' ? 'AI authority has ended. The city carries on without it.' : 'No decision this window.'}</div>}
+            : <div className="note">{f.phase === 'post' ? 'AI authority has ended. The city carries on without it.' : f.idle ? `Nothing needs attention this ${unit}, so the AI is not consulted (saves a model call).` : 'No decision this window.'}</div>}
           {isMock && decisions.length > 0 && <div className="note">{MOCK_ADAPTER_LABEL}</div>}
         </div>
 
