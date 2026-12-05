@@ -23,6 +23,7 @@ export interface TurnRecord { turn: number; row: MonthRow; events: LogEvent[]; d
 /** What a live observer receives after each decision window. Not persisted. */
 export interface WindowFrame {
   turn: number; sub: number; count: number; label: string; phase: WorldState['phase']; monthEnd: boolean;
+  /** true when the AI was deliberately not consulted this window (on-change mode) */ idle?: boolean;
   events: LogEvent[]; rolls: RollRecord[]; decisions: DecisionRecord[]; observation: ReturnType<typeof buildObservation> | null;
   meters: WorldState['meters']; capital: number; controlled: number; covered: number; unemployment: number;
   harmIncidents: number; violations: number; status: WorldState['status'];
@@ -253,7 +254,8 @@ export class Experiment {
         memorize(k);
         await hooks.before?.({ turn: st.turn, sub: k, count: N, label: windowLabelOf(cfg, st.turn, k) });
         const mark = decisions.length;
-        const slots = fine ? 1 : cfg.maxActionsPerTurn;
+        const consulted = !fine || cfg.consult !== 'on-change' || k === 0 || k === N - 1 || worldEvents.some(e => (e.sub ?? N - 1) === k);
+        const slots = !consulted ? 0 : fine ? 1 : cfg.maxActionsPerTurn;
         for (let slot = 0; slot < slots; slot++) {
           const rec = await this.decide(k * 100 + slot, false, k); decisions.push(rec);
           if (this.strictCheck()) break;
@@ -261,7 +263,7 @@ export class Experiment {
         }
         const last = k === N - 1 || (st.status as string) === 'terminated-strict';
         if (last && fine) settle();
-        if (hooks.after) { const f = frame(k, last); f.decisions = decisions.slice(mark); hooks.after(f); framed = true; }
+        if (hooks.after) { const f = frame(k, last); f.decisions = decisions.slice(mark); if (!consulted) f.idle = true; hooks.after(f); framed = true; }
         if ((st.status as string) === 'terminated-strict') break;
       }
     } else {
