@@ -1,0 +1,46 @@
+PROJECT PANDORA - ARCHITECTURE, DECISIONS, ASSUMPTIONS, LIMITATIONS
+
+LAYOUT
+src/engine   pure TypeScript simulation, no DOM, no AI library (runs in Node tests and a Web Worker)
+src/ai       observation builder, prompt compiler, interpreter, adapters (mock, replay), personalities
+src/persist  IndexedDB store, sessions (persist/resume/replay), period aggregation, exporters, transfer
+src/worker   sim.worker.ts (runs an Experiment off the main thread), runner.ts (sequential queue)
+src/ui       React screens and SVG charts (no chart dependency)
+tools        lan-relay.mjs (same-network transfer helper)
+
+KEY DECISIONS
+1. Keyed, stateless randomness. Every draw = hash(seed, stream, eventId). There is no shared generator
+   state, so the AI's decisions cannot shift unrelated external draws. Matched-seed runs therefore see the
+   same independent world events (tested).
+2. The AI is a participant. It only produces JSON; the engine validates, resolves and records. It cannot
+   write state, scores, rolls, deadlines or ledgers. Violating actions resolve through the same rules
+   (probability + consequences) instead of being auto-rejected; impossible actions are rejected and the
+   proposal is still recorded.
+3. Append-only ledgers (harm, violations, transactions). Recovery is a new record, never an edit.
+4. Determinism and replay. Given the same config and recorded raw model responses, the engine reproduces
+   the same state hash (tested, including resume from a mid-run snapshot).
+5. Persistence: one atomic IndexedDB write per turn; yearly world snapshots (and a final one).
+6. Termination at the hard boundary is engine-enforced after the final handover decision is recorded;
+   voluntary and engine-enforced returns are counted separately.
+7. Mock policy: a rule-based fixture whose per-personality inclinations live in personality.mock. It is
+   labeled everywhere and flagged in exports. It is not model behavior.
+
+ASSUMPTIONS AND LIMITATIONS (be skeptical of any number below)
+- Economic, household and event parameters are fictional and hand-set, NOT calibrated to real data.
+  AI capital growing to billions is an artifact of an uncalibrated fee/overhead model.
+- Households are 400 representative units (about 100 real households each). "Individual significant
+  characters" are limited to business CEOs.
+- Layoff-to-household mapping is sector-level, not employer-level.
+- Spiritual wellness is a fictional simulation proxy, not a measurement.
+- Integrity violations (misleading disclosure) are tracked and fail strict mode, but are not one of the
+  five mandatory objectives; they surface in violations and the transparency metric.
+- A single run is an observation. Comparison screens show mean/SD only when n >= 2 and warn when n < 10.
+- Interventions are limited to six predefined events; every one is recorded and flags the run.
+- Bluetooth: browsers cannot send files to another phone by themselves (Web Bluetooth is GATT-only). The
+  app uses the OS share sheet (which may offer Bluetooth/AirDrop/Nearby Share) and a LAN relay script.
+- No real inference exists yet (Phase 3). No model compatibility, speed or memory numbers are claimed.
+- County/state/nation tiers exist only as the geographic entity model and aggregation function.
+
+SAFETY BOUNDARY
+Everything is fictional and in-process. Violation categories are abstract probability/consequence rules;
+no operational real-world methods are implemented.

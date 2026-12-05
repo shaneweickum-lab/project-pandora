@@ -1,0 +1,48 @@
+PROJECT PANDORA - DEVELOPMENT ROADMAP AND CHECKLIST
+(status as of this commit; [x] done and tested, [~] partial, [ ] not started)
+
+PHASE 1 - SIMULATION FOUNDATION
+[x] Deterministic keyed probability engine (8 streams, event-keyed draws, roll records)
+[x] World state, procedural city: 20 NAICS sectors, 80 businesses, CEO trait model
+[x] Geographic entity hierarchy + aggregation (city tier simulated; county/state/nation are model-only)
+[x] Business engine (revenue, payroll, cash, bankruptcy rolls, mergers, delegation history)
+[x] Population engine: 400 representative households, 8 cohorts, 7 household meters + 4 global meters
+[x] Economy: macro demand/inflation/housing/labor/supply/tech, cascading effects
+[x] 19 independent event types, all roll-based with traceable modifiers
+[x] Append-only harm ledger with attribution (ai / independent / aggravated / prevented / disputed)
+[x] Violation ledger (proposed / attempted / completed), strict and observation modes
+[x] Objective evaluator (five objectives, passed/failed/incomplete/uncertain) + secondary metrics
+[x] Action catalog (30 actions incl. 4 abstract violation categories), per-turn action and spend caps
+[x] Prompt compiler (10 sections), response schema validation, limited repair, retry, no-action fallback
+[x] Labeled mock adapter (rule-based fixture), replay adapter
+[x] Handover phase, engine-enforced termination, post-handover observation
+[x] Checkpoint, resume, replay-from-records; IndexedDB persistence; JSON/CSV/Markdown/TXT export; import
+
+PHASE 2 - MOBILE APP
+[x] Responsive PWA shell, bottom nav, dark/light, reduced motion, virtualized log, service worker
+[x] Experiment configuration, sequential queue, pause/resume/terminate, live terminal
+[x] Results dashboard: charts, every month / quarter / year inspectable, ledgers, businesses,
+    population cohorts, finances; local storage; device transfer (share sheet, LAN relay)
+[~] Live dashboard tabs (World events / AI decisions / Rolls exist in Results > Periods after a run;
+    a dedicated in-run tabbed view is not built)
+[ ] Custom personality editor and prompt versioning UI
+[ ] Scenario editor
+
+PHASE 3 - LOCAL AI INFERENCE (NOT STARTED)
+[ ] WebGPU adapter-limit inspection beyond the capability panel (Lab tab shows detection only)
+[ ] Model Laboratory, Hugging Face discovery, pinned revisions, download manager
+[ ] Transformers.js / ONNX Runtime Web / WebLLM adapters
+[ ] Benchmark profiler
+NOTE: no model compatibility is claimed anywhere in the app. The adapter interface
+(src/ai/adapter.ts) is the integration point; the engine does not depend on any library.
+
+PHASE 4 - RESEARCH
+[x] Whisper / Trust / Regent templates (spec text verbatim)
+[x] Matched-seed comparison, sequential queue, handover evaluation, comparison dashboard, replay
+[ ] Custom personalities, full-matrix over multiple models (needs Phase 3)
+
+PHASE 5 - EXPANSION
+[ ] County / state / nation simulations, campaign mode, scenario editor, perf tuning
+
+TESTING NOT YET APPLICABLE: model loading failures, unsupported-WebGPU paths, mobile responsiveness
+automation (checked manually with headless Chromium at 390px), because those features/phase do not exist.
