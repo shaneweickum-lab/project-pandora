@@ -28,6 +28,14 @@ PHASE 2 - MOBILE APP
 [ ] Custom personality editor and prompt versioning UI
 [ ] Scenario editor
 
+PHASE 2.5 - GAME-FEEL OBSERVATORY (IMPLEMENTED)
+[x] Turn length: day, week or month decision windows (economy still settles monthly; events dated inside the month)
+[x] Watch tab: live clock, pace/step controls, meter tiles with deltas, World -> AI sees -> AI thinks -> Decision ->
+    Consequences stages per window, dice with odds vs draw, inspectable timeline
+[x] Shortened horizons for day/week runs (flagged as not comparable to the full 288-month scenario)
+[ ] Sub-monthly economy (true daily settlement) - NOT built; day/week only add decision windows
+[ ] Sound / haptics, per-sector map view
+
 PHASE 3 - LOCAL AI INFERENCE (IMPLEMENTED, BROWSER-UNVERIFIED)
 [x] Model Laboratory: Hugging Face search/lookup, pinned revisions, compatibility cards, confirm-before-download,
     progress/cancel, cache list/remove, device capability panel

@@ -35,7 +35,8 @@ export async function listCachedModels(): Promise<CachedModel[]> {
   const c = await caches.open(CACHE); const out = new Map<string, CachedModel>();
   for (const req of await c.keys()) {
     const m = new URL(req.url).pathname.match(/^\/([^/]+\/[^/]+)\/resolve\//); if (!m) continue;
-    const r = await c.match(req); const len = Number(r?.headers.get('content-length') ?? 0);
+    const r = await c.match(req); let len = Number(r?.headers.get('content-length') ?? 0);
+    if (!len && r?.body) { const rd = r.clone().body!.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; len += value.byteLength; } } // streamed responses carry no length header
     const e = out.get(m[1]) ?? { id: m[1], bytes: 0, files: 0 }; e.bytes += len; e.files++; out.set(m[1], e);
   }
   return [...out.values()];

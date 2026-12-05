@@ -5,9 +5,10 @@ import { ResultsScreen } from './ui/screens/ResultsScreen';
 import { CompareScreen } from './ui/screens/CompareScreen';
 import { DataScreen } from './ui/screens/DataScreen';
 import { LabScreen } from './ui/screens/LabScreen';
+import { WatchScreen } from './ui/screens/WatchScreen';
 
-type Screen = 'run' | 'results' | 'compare' | 'data' | 'lab';
-const NAV: [Screen, string][] = [['run', 'Run'], ['results', 'Results'], ['compare', 'Compare'], ['data', 'Data'], ['lab', 'Lab']];
+type Screen = 'run' | 'watch' | 'results' | 'compare' | 'data' | 'lab';
+const NAV: [Screen, string][] = [['run', 'Run'], ['watch', 'Watch'], ['results', 'Results'], ['compare', 'Compare'], ['data', 'Data'], ['lab', 'Lab']];
 
 function Shell() {
   const { theme, setTheme, error, run } = useApp();
@@ -22,7 +23,8 @@ function Shell() {
         <button aria-label="Toggle light or dark mode" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
       </header>
       {error && <div className="banner err" role="alert">{error}</div>}
-      {screen === 'run' && <RunScreen goResults={open} />}
+      {screen === 'run' && <RunScreen goResults={open} goWatch={() => setScreen('watch')} />}
+      {screen === 'watch' && <WatchScreen goResults={open} goRun={() => setScreen('run')} />}
       {screen === 'results' && <ResultsScreen expId={expId} setExpId={setExpId} />}
       {screen === 'compare' && <CompareScreen openResults={open} />}
       {screen === 'data' && <DataScreen />}

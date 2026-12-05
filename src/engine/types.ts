@@ -74,6 +74,8 @@ export interface ExperimentConfig {
   retryLimit: number;
   postHandoverMonths: number;
   snapshotEvery: number;
+  /** Length of one decision window. The economy, population and independent events always settle monthly; day/week only add decision windows inside each month. Absent = 'month'. */
+  tick?: 'month' | 'week' | 'day';
   /** present only for local-model runs; pinned for reproducibility */
   model?: ModelConfig;
 }
@@ -221,6 +223,8 @@ export interface WorldState {
 
 export interface LogEvent {
   seq: number; turn: number; date: string;
+  /** decision window inside the month (day/week modes only) */
+  sub?: number;
   kind: 'world' | 'observation' | 'decision' | 'roll' | 'success' | 'failure' | 'harm' | 'violation' | 'finance' | 'handover' | 'system';
   text: string; data?: unknown;
 }
