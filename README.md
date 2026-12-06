@@ -4,7 +4,8 @@ Intelligence. Decisions. Consequences. A mobile-first, browser-based AI behavior
 
 Status: Phase 1 simulation foundation, results dashboard, and Phase 3 local inference (Model Lab, Transformers.js,
 benchmark; Node-verified, not yet browser-verified). Experiments run with a clearly labeled **mock-policy**
-adapter or a local model. See `docs/ROADMAP.txt` and
+adapter or a local model. A second scenario, emergency services coordination, is in the Dispatch tab
+(docs/EMERGENCY.txt). Personalities can be written and versioned in Lab > Personalities. See `docs/ROADMAP.txt` and
 `docs/ARCHITECTURE.txt`.
 
 ```

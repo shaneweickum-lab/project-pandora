@@ -12,7 +12,7 @@ const SPEEDS: { label: string; ms: number; hint: string }[] = [
 ];
 
 /** Reveals text progressively; instant when inspecting history or when reduced motion is requested. */
-function useTypewriter(text: string, key: string | number, live: boolean) {
+export function useTypewriter(text: string, key: string | number, live: boolean) {
   const [n, setN] = useState(live ? 0 : text.length);
   useEffect(() => {
     if (!live || matchMedia('(prefers-reduced-motion: reduce)').matches) { setN(text.length); return; }
@@ -27,19 +27,19 @@ function useTypewriter(text: string, key: string | number, live: boolean) {
 const humanize = (id: string) => id.split(':')[0].replace(/-/g, ' ');
 const actionLabel = (q: NonNullable<DecisionRecord['request']>) => `${q.action_id}${q.target_id ? ' -> ' + q.target_id : ''}${q.budget ? ' - ' + usd(q.budget) : ''}`;
 
-function Delta({ v, d = 1, inv = false, pre = '' }: { v: number; d?: number; inv?: boolean; pre?: string }) {
+export function Delta({ v, d = 1, inv = false, pre = '' }: { v: number; d?: number; inv?: boolean; pre?: string }) {
   if (Math.abs(v) < Math.pow(10, -d) / 2) return <small className="dl flat">-</small>;
   const good = inv ? v < 0 : v > 0;
   return <small className={`dl ${good ? 'up' : 'down'}`}>{v > 0 ? '▲' : '▼'} {pre}{Math.abs(v).toFixed(d)}</small>;
 }
 
-function Tile({ label, value, delta, inv, unit = '', d = 1 }: { label: string; value: number; delta: number; inv?: boolean; unit?: string; d?: number }) {
+export function Tile({ label, value, delta, inv, unit = '', d = 1 }: { label: string; value: number; delta: number; inv?: boolean; unit?: string; d?: number }) {
   return (
     <div className="tile"><span>{label}</span><b key={value.toFixed(d)} className="flash">{value.toFixed(d)}{unit}</b><Delta v={delta} d={d} inv={inv} /></div>
   );
 }
 
-function RollBar({ r }: { r: RollRecord }) {
+export function RollBar({ r }: { r: RollRecord }) {
   return (
     <div className="rollrow" title={[`base ${r.base}%`, ...r.modifiers.map(m => `${m.delta >= 0 ? '+' : ''}${m.delta.toFixed(1)} ${m.label}`)].join('\n')}>
       <div className="rolltop"><span>{humanize(r.eventId)}</span><b className={r.success ? 'pos' : 'dim'}>{r.success ? 'HIT' : 'miss'} <small>{r.draw.toFixed(1)} vs {r.final.toFixed(1)}%</small></b></div>

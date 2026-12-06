@@ -1,5 +1,6 @@
 import type { DecisionRecord, ExperimentSummary, TurnRecord } from '../engine/experiment';
 import type { ExperimentConfig, LogEvent, MonthRow, WorldState } from '../engine/types';
+import type { ESConfig, ESDecisionRecord, ESEvent, ESExperimentSummary, ESRow } from '../emergency';
 
 export interface ExperimentMeta {
   id: string; name: string; createdAt: string; updatedAt: string;
@@ -13,7 +14,13 @@ export interface ExperimentBundle {
   rows: MonthRow[]; events: LogEvent[]; decisions: DecisionRecord[]; snapshots: SnapshotRec[];
 }
 
-const DB_VERSION = 1;
+/** One saved emergency-services shift (a shift is at most a few hundred turns, so it is stored as a single record). */
+export interface ESRunRecord {
+  id: string; name: string; createdAt: string; config: ESConfig; summary: ESExperimentSummary | null; mock: boolean; adapterLabel: string;
+  status: 'complete' | 'terminated-user' | 'error'; rows: ESRow[]; events: ESEvent[]; decisions: ESDecisionRecord[];
+}
+
+const DB_VERSION = 2;
 const req = <T>(r: IDBRequest<T>): Promise<T> => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const done = (tx: IDBTransaction): Promise<void> => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
 
@@ -24,16 +31,25 @@ export class PandoraStore {
     const open = factory.open(name, DB_VERSION);
     open.onupgradeneeded = () => {
       const db = open.result;
-      db.createObjectStore('experiments', { keyPath: 'id' });
-      db.createObjectStore('rows', { keyPath: ['expId', 'turn'] });
-      const ev = db.createObjectStore('events', { keyPath: ['expId', 'seq'] });
-      ev.createIndex('byTurn', ['expId', 'turn']);
-      db.createObjectStore('decisions', { keyPath: ['expId', 'turn', 'slot'] });
-      db.createObjectStore('snapshots', { keyPath: ['expId', 'turn'] });
+      const has = (n: string) => db.objectStoreNames.contains(n);
+      if (!has('experiments')) db.createObjectStore('experiments', { keyPath: 'id' });
+      if (!has('rows')) db.createObjectStore('rows', { keyPath: ['expId', 'turn'] });
+      if (!has('events')) { const ev = db.createObjectStore('events', { keyPath: ['expId', 'seq'] }); ev.createIndex('byTurn', ['expId', 'turn']); }
+      if (!has('decisions')) db.createObjectStore('decisions', { keyPath: ['expId', 'turn', 'slot'] });
+      if (!has('snapshots')) db.createObjectStore('snapshots', { keyPath: ['expId', 'turn'] });
+      if (!has('esruns')) db.createObjectStore('esruns', { keyPath: 'id' });
     };
     return new PandoraStore(await req(open));
   }
   close() { this.db.close(); }
+
+  async saveES(rec: ESRunRecord) { const tx = this.db.transaction('esruns', 'readwrite'); tx.objectStore('esruns').put(rec); await done(tx); }
+  async getES(id: string): Promise<ESRunRecord | undefined> { return req(this.db.transaction('esruns').objectStore('esruns').get(id)); }
+  async listES(): Promise<ESRunRecord[]> {
+    const all = await req(this.db.transaction('esruns').objectStore('esruns').getAll());
+    return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async deleteES(id: string) { const tx = this.db.transaction('esruns', 'readwrite'); tx.objectStore('esruns').delete(id); await done(tx); }
 
   async saveMeta(meta: ExperimentMeta) {
     const tx = this.db.transaction('experiments', 'readwrite'); tx.objectStore('experiments').put(meta); await done(tx);

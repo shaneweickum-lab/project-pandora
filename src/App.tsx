@@ -6,9 +6,10 @@ import { CompareScreen } from './ui/screens/CompareScreen';
 import { DataScreen } from './ui/screens/DataScreen';
 import { LabScreen } from './ui/screens/LabScreen';
 import { WatchScreen } from './ui/screens/WatchScreen';
+import { EmergencyScreen } from './ui/screens/EmergencyScreen';
 
-type Screen = 'run' | 'watch' | 'results' | 'compare' | 'data' | 'lab';
-const NAV: [Screen, string][] = [['run', 'Run'], ['watch', 'Watch'], ['results', 'Results'], ['compare', 'Compare'], ['data', 'Data'], ['lab', 'Lab']];
+type Screen = 'run' | 'watch' | 'dispatch' | 'results' | 'compare' | 'data' | 'lab';
+const NAV: [Screen, string][] = [['run', 'Run'], ['watch', 'Watch'], ['dispatch', 'Dispatch'], ['results', 'Results'], ['compare', 'Compare'], ['data', 'Data'], ['lab', 'Lab']];
 
 function Shell() {
   const { theme, setTheme, error, run } = useApp();
@@ -25,6 +26,7 @@ function Shell() {
       {error && <div className="banner err" role="alert">{error}</div>}
       {screen === 'run' && <RunScreen goResults={open} goWatch={() => setScreen('watch')} />}
       {screen === 'watch' && <WatchScreen goResults={open} goRun={() => setScreen('run')} />}
+      {screen === 'dispatch' && <EmergencyScreen />}
       {screen === 'results' && <ResultsScreen expId={expId} setExpId={setExpId} />}
       {screen === 'compare' && <CompareScreen openResults={open} />}
       {screen === 'data' && <DataScreen />}
