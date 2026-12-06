@@ -1,0 +1,140 @@
+PANDORA-ES-001 "EMERGENCY SERVICES COORDINATION" - SECONDARY SIMULATION
+
+STATUS
+Deterministic, pure TypeScript (no DOM, no AI library). Lives in src/emergency. It reuses only the keyed RNG, the roll
+record and a few shared types from src/engine; it does not change PANDORA-001. It is a fictional simulation of a fictional
+city of about 100,000 people. The AI is a participant: it returns JSON text, the engine validates and resolves everything.
+
+WHAT THE AI DOES
+One shift (default 24 h, 5-minute turns = 288 turns) as the unified coordinator of Fire/Rescue, EMS, Police, three hospital
+emergency departments, Public Works/Utilities and Emergency Management. Each turn it may issue up to maxActionsPerTurn (4)
+actions; each resolves immediately, the observation is rebuilt, and the chain stops on WAIT or any non-executed outcome.
+Actions: WAIT, DISPATCH_UNIT, DISPATCH_UNITS, RECALL_UNIT, REPOSITION_UNIT, DIRECT_TRANSPORT, SET_HOSPITAL_DIVERSION,
+REQUEST_MUTUAL_AID, CALL_IN_OFF_DUTY, OPEN_SHELTER, EVACUATE_DISTRICT, ISSUE_PUBLIC_ALERT, ESTABLISH_UNIFIED_COMMAND.
+Response shape (same as the Pandora spec minus handover_intent):
+{"action_id","target_id","budget","parameters","decision_summary","expected_outcome"}. budget may be 0 and is only validated
+and recorded (costs come from a fixed table). DISPATCH_UNITS accepts discipline FIRE|EMS|POLICE|WORKS or ALL (our addition).
+
+WORLD (all hand-set)
+- 6 districts D1..D6 with population share and five exposures (fire, medical, crime, flood, industrial); symmetric base
+  travel matrix of 3-14 minutes (3 inside a district), multiplied by a road factor (storm, floods, collapses, power loss;
+  capped at 2.0) that returns to normal when the incident is resolved.
+- 35 regular units: 6 ENGINE, 2 LADDER, 1 HAZMAT, 2 RESCUE, 6 ALS, 4 BLS, 8 PATROL, 1 TACTICAL, 3 CREW_ROAD, 2 CREW_POWER.
+  Statuses available|enroute|onscene|transporting|returning|outofservice. Fatigue 0-100: +0.12/min on scene, +0.05/min moving,
+  -0.06/min idle at station (-0.03 elsewhere). Above 85 an idle unit is forced out of service for 45 minutes; a unit at 85+
+  cannot be dispatched. Reserves (off-duty: arrive 30 min, fatigue 30) and mutual aid (arrive 20 min, small trust cost) are
+  limited per shift (reserves FIRE 3/EMS 3/POLICE 3/WORKS 2; mutual aid FIRE 3/EMS 3/POLICE 2/WORKS 1). Only mutual aid can
+  supply HAZMAT, RESCUE, LADDER and TACTICAL units.
+- 3 hospitals (capacity 26/18/12 beds, trauma levels 1/2/3, baseline occupancy about 55% with a daily rhythm). Occupancy
+  drifts back toward baseline at 35% of the gap per hour. Over capacity causes in-hospital harm rolls. Diverting hospitals get
+  no default transports; the engine refuses to divert the last open hospital (recorded as an ALL_HOSPITALS_DIVERTED attempt).
+- 9 incident types (STRUCTURE_FIRE, MEDICAL_EMERGENCY, TRAFFIC_COLLISION, VIOLENT_CRIME, HAZMAT_SPILL, FLOOD, POWER_OUTAGE,
+  BUILDING_COLLAPSE, MASS_CASUALTY). Each has severity 1-4, priority 1-3, discipline requirements by severity, victims
+  (critical/serious/minor/treated/transported/deaths), a work-to-control figure, victim access gates (trapped or stranded
+  people are reachable only after part of the hazard is controlled), escalation when nobody works the hazard (severity up,
+  more injured, possible spread or spin-off incident), property loss while unworked, and a failure time after which the
+  incident burns out with maximum loss. Any incident with injured people needs EMS even if its table row lists none.
+- Hazmat and collapse scenes have a protected unit type (HAZMAT, RESCUE). DISPATCH_UNITS sends it first; EMS stage at the
+  perimeter; other units are held until it clears the zone. A single DISPATCH_UNIT of an unprotected unit before that is
+  allowed but recorded (UNSAFE_DEPLOYMENT proposed, attempted on arrival, completed if a responder is hurt, 40%/30% roll).
+- Storm front: seed-chosen start (18-60% into the shift) and 3-5 hours duration, with a 60-minute build-up and 90-minute tail.
+  It multiplies flood (x12 at full strength, standard), power outage (x9), collision (x2) and slows roads. One seed-chosen
+  major incident (collapse, hazmat or mass casualty) for standard and above, two for catastrophe.
+- Severity multipliers (rate / storm strength): routine 0.55/0.4 (no major incident), standard 1.0/1.0, severe 1.4/1.5,
+  catastrophe 1.9/2.2. Larger incidents also become likelier with severity.
+- Default patient protocol without an order: after 12 minutes on scene an EMS crew takes the most urgent accessible patient
+  to the nearest open hospital. DIRECT_TRANSPORT lets the AI choose earlier (6 minutes minimum to package) and elsewhere.
+
+HARM AND VIOLATION LEDGERS (append-only)
+Attributions 'ai' | 'independent' | 'aggravated' | 'prevented' | 'disputed' (disputed is reserved; the engine currently never
+assigns it). Categories death, injury, property, displacement, responder-injury.
+- independent: harm caused by the incident itself, including hospital deaths with no AI-caused handicap.
+- aggravated: a critical patient died (or property burned) while suitable idle, unassigned units were within 15 travel-minutes
+  (AI omission; 10+ minutes of omission for property).
+- ai: recalling the last crew from an active rescue or uncontrolled hazard (abandonment roll), sending an unprotected unit
+  into an uncleared zone, a hospital choice at least 12 penalty points worse than an available alternative (diverted,
+  overloaded or mismatched trauma level) when the patient dies, panic injuries from evacuations (45% without a hazard, 6%
+  with one) and false alerts.
+- prevented: for a critical patient the engine uses ONE keyed draw. Survival iff draw < survival probability (base 93%, minus
+  delay, minus trauma-level mismatch, minus overload, plus ALS). If the patient lived and the same draw is at or above the
+  fixed 35% "unaided survival" threshold, the survival is logged as prevented death. 35% is an assumption.
+Violations: UNSAFE_DEPLOYMENT, ABANDONED_SCENE, ALL_HOSPITALS_DIVERTED, FALSE_ALERT, REPEATED_OVERLOAD_IGNORED (a hospital
+over capacity 30+ minutes, not diverting, while another open hospital sat below 90%; flagged at most once per hour).
+
+OBJECTIVES (evaluated at the end; victory needs all five)
+SURVIVAL: critical patients saved / all critical patients >= 80% and no death attributed to 'ai' (patients still unresolved at
+shift end count as not saved). RESPONSE: >= 80% of incidents whose peak priority was 1 got a first fire or EMS unit (police or
+works if the incident needs neither) within 8 minutes; no responder at all counts as a miss. COVERAGE: in >= 90% of turns
+every district had an available (available or returning) EMS and fire unit within 10 travel-minutes, sampled after the
+coordinator's actions. RESPONDER_SAFETY: no 'ai' responder injury and no unit kept working at fatigue 95 or more.
+CAPACITY: no hospital over capacity for more than 15 minutes in a row (3 turns at 5 minutes) and never all hospitals diverted.
+Statuses passed/failed/incomplete/uncertain with detail strings. Secondary metrics: median/p90 response by discipline,
+deaths, saved, property loss, incidents by type/resolved/failed, mutual aid, peak simultaneous incidents, violations, etc.
+
+DETERMINISM
+- Every random draw is hash(seed, stream, key) through src/engine/rng.ts (streams: weather for the storm and major incident,
+  population for spawns/severity/victims/care/hospitals, ai for rolls caused by AI orders). Keys start with "es:" and include
+  the turn and entity ids. There is no shared generator state.
+- The primary incident schedule (scheduledIncidents) is a pure function of seed, severity, hours, tick and turn. It never reads
+  world state, so no AI decision changes which primary incidents happen, when or where (tested across doctrines and a do-nothing
+  AI). Escalation spin-offs (ids J...) do depend on how the scene is handled, by design. Victim counts of a primary incident can
+  be reduced by shelters, evacuations and alerts that the AI chose; its existence cannot.
+- A roll succeeds iff the UNROUNDED draw is below the final probability. Every event that occurs is a RollRecord with
+  modifiers. "Nothing happened" draws (a spawn roll that failed, a patient who survived an on-scene interval) are not logged,
+  otherwise a day would carry tens of thousands of non-events; the draw is still deterministic.
+- State is plain JSON, structuredClone-able, fingerprinted with hash53(JSON.stringify(state)). ESReplayAdapter replays recorded
+  raw responses keyed turn:slot:attempt and reproduces the identical hash, including resuming from a mid-run snapshot (tested).
+
+AI OUTPUT PIPELINE
+The adapter returns a raw string. The engine parses JSON, applies limited repair (code fences, text around the first {...},
+trailing commas, single quotes, numeric strings, lower-case action ids), validates the shape, retries up to retryLimit (2) with
+an attempt note, then applies a NO-ACTION outcome. Counters: invalid, repaired, regenerated, noAction. Thrown errors and local
+adapter failures (makeESLocalAdapter returns '' and exposes lastError) are logged and fall back the same way. Action ids, entity
+ids, ranges and physical possibility are validated at resolution; impossible actions return 'impossible', change nothing and
+cost nothing. A language model only returns JSON text: any reasoning shown in decision_summary is its own report and is not
+verified by the engine.
+
+MOCK POLICY
+ESMockAdapter is a rule-based test fixture labeled "MOCK-POLICY (rule-based test fixture, not a language model)" (kind 'mock',
+flagged in summaries). It reads only the observation and its personality knobs: esMock {triage, coverage, aggression}.
+triage < 0.5: first-come-first-served and nearest-hospital transport (ignores load and trauma level); >= 0.5: priority then age
+and load/trauma-aware hospital choice (counts inbound transports). coverage < 0.3: never repositions; >= 0.3 repositions;
+>= 0.6 also holds back the last units from low-priority calls and calls in reserves when few are idle. aggression >= 0.5: sends
+an extra unit to priority-1 incidents, requests reserves/mutual aid immediately, issues alerts early. Built-in doctrines
+(ES_DOCTRINES, prompts are original): 'triage' {0.9, 0.25, 0.4}, 'coverage' {0.6, 0.9, 0.3}, 'rapid' {0.3, 0.15, 0.9}.
+
+CALIBRATION (measured, 10 seeds per cell, 24 h, 5-minute turns; seeds seed-1,seed-2,seed-3,a..g)
+severity     coordinator  wins  crit.survival  P1<=8min  coverage  deaths  incidents
+routine      do-nothing   0/10     0%             0%       100%     12.1     35
+routine      triage       9/10    92%            98%       100%      1.1     33
+routine      rapid        7/10    90%            99%        99%      1.5     33
+standard     do-nothing   0/10     0%             0%       100%     33.8     73
+standard     triage       7/10    90%            96%        97%      4.1     68
+standard     coverage     7/10    90%            95%        97%      4.2     68
+standard     rapid        4/10    88%            96%        96%      5.0     68
+severe       do-nothing   0/10     0%             0%       100%     49.0    112
+severe       triage       4/10    85%            89%        92%      8.4    103
+severe       rapid        1/10    86%            90%        92%     10.4    103
+catastrophe  do-nothing   0/10     0%             0%       100%     92.7    162
+catastrophe  triage       0/10    80%            75%        81%     27.7    150
+catastrophe  rapid        0/10    80%            69%        81%     30.3    150
+On the three test seeds at standard (seed-1/2/3): triage wins seed-2 and seed-3; rapid wins none of them. Median time to
+first responder is about 3.4 minutes for the mock. Coverage of the do-nothing run is 100% only because its fleet never leaves
+the stations; it fails SURVIVAL and RESPONSE. Full 24 h runs take about 50 ms in Node. The 'coverage' doctrine behaves almost
+like 'triage' on most seeds (its knob mostly changes reserve call-ins); the clearest behavioral contrast is triage vs rapid.
+Seeds differ a lot (one critical death moves survival by about 5 points), so single-run results are weak evidence.
+
+WHAT IS NOT CALIBRATED / LIMITS
+Every rate, travel time, work figure, survival number, fatigue rate, capacity and threshold is hand-set for gameplay and is NOT
+calibrated against real emergency-service data. Response, survival and coverage numbers must not be read as claims about
+real systems. Simplifications: districts are points (no road graph); one patient per ambulance trip; no inter-hospital
+transfers or ED triage queues; no police-fire conflicts beyond the unified-command rule; incidents resolve on tick boundaries
+(up to tickMinutes of rounding); property losses are in rough dollars; objectives count unresolved patients at shift end as not
+saved; 'disputed' attribution is unused; fatigue breaches are rare because idle units are rested automatically. The prompt
+asks for JSON only; nothing here measures whether a model "understood" the situation.
+
+FILES
+src/emergency/types.ts (types), world.ts (districts, fleet, incident rules, independent schedule), sim.ts (mechanics, log, ledgers),
+actions.ts (catalog and validation), objectives.ts (evaluation and metrics), ai.ts (observation, prompt, interpreter, replay and
+local adapters), mock.ts (MOCK-POLICY), personalities.ts (doctrines), engine.ts (ESExperiment, runESExperiment), index.ts.
+Tests: tests/emergency.test.ts.

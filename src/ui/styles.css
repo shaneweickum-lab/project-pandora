@@ -145,3 +145,10 @@ nav.bottom button { font-size: 12px; padding-left: 4px; padding-right: 4px; }
 
 .stage.fast .step, .clock.fast .clocklbl, .stage.fast .flash { animation: none; opacity: 1; }
 .clock.fast .clocklbl { animation: none; }
+
+/* ---- Emergency services ---- */
+.citymap { width: 100%; height: auto; display: block; }
+.mapname { font: 700 9.5px ui-monospace, monospace; fill: var(--text); } .mapsub { font: 8.5px ui-monospace, monospace; fill: var(--text2); } .maplet { font: 700 11px ui-monospace, monospace; fill: #fff; }
+.pulse { animation: pulsebox 1.1s ease-in-out infinite; } @keyframes pulsebox { 50% { opacity: .55; } }
+.dotkey { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; } .dotkey.sq { border-radius: 2px; }
+nav.bottom button { font-size: 11px; letter-spacing: -.01em; padding-left: 2px; padding-right: 2px; }

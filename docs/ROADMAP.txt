@@ -37,6 +37,15 @@ PHASE 2.5 - GAME-FEEL OBSERVATORY (IMPLEMENTED)
 [ ] Sub-monthly economy (true daily settlement) - NOT built; day/week only add decision windows
 [ ] Sound / haptics, per-sector map view
 
+PHASE 2.7 - PERSONALITY EDITOR AND SECONDARY SIMULATION (IMPLEMENTED)
+[x] Custom personalities with immutable prompt versions, restore, import/export, mock-policy knobs (Lab > Personalities)
+[x] PANDORA-ES-001 Emergency Services Coordination: one AI coordinates fire/rescue, EMS, police, hospitals,
+    public works and emergency management for a shift (docs/EMERGENCY.txt); Dispatch tab with live map, pacing,
+    AI statements, orders, consequences, objectives, charts, saved shifts, exports
+[ ] ES with a local model has not been run in a browser; the 360M model is far too weak to follow the format
+[ ] ES comparison dashboard across doctrines/seeds (single shifts only)
+[ ] Custom ES scenario editor
+
 PHASE 3 - LOCAL AI INFERENCE (IMPLEMENTED, BROWSER-UNVERIFIED)
 [x] Model Laboratory: Hugging Face search/lookup, pinned revisions, compatibility cards, confirm-before-download,
     progress/cancel, cache list/remove, device capability panel

@@ -32,7 +32,7 @@ export function CompareScreen({ openResults }: { openResults: (id: string) => vo
   const seedsOf = [...new Set(ready.map(m => m.config.seed))];
   const series = (key: string): Series[] => ready.map(m => {
     const same = ready.filter(x => x.config.personality.id === m.config.personality.id); const di = same.indexOf(m);
-    return { name: `${m.config.personality.name} s:${m.config.seed}${m.mock ? ' (mock)' : ''}`, color: pcolor(m.config.personality.id), dash: DASH[di % DASH.length], values: periods[m.id].map(p => periodValue(p, key)) };
+    return { name: `${m.config.personality.name} s:${m.config.seed}${m.mock ? ' (mock)' : ''}`, color: (m.config.personality.color || pcolor(m.config.personality.id)), dash: DASH[di % DASH.length], values: periods[m.id].map(p => periodValue(p, key)) };
   });
   const labels = ready.length ? periods[ready[0].id].map(p => p.label) : [];
   const groups = new Map<string, ExperimentMeta[]>(); for (const m of chosen) groups.set(m.config.personality.id, [...(groups.get(m.config.personality.id) ?? []), m]);
@@ -46,7 +46,7 @@ export function CompareScreen({ openResults }: { openResults: (id: string) => vo
         {done.map(m => (
           <label key={m.id} className="row" style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
             <input type="checkbox" style={{ width: 20, minHeight: 20 }} checked={picked.has(m.id)} onChange={() => toggle(m)} />
-            <span className="pdot" style={{ background: pcolor(m.config.personality.id) }} /><span>{m.config.personality.name}</span><span className="note mono">seed {m.config.seed}</span>
+            <span className="pdot" style={{ background: (m.config.personality.color || pcolor(m.config.personality.id)) }} /><span>{m.config.personality.name}</span><span className="note mono">seed {m.config.seed}</span>
             {m.mock && <span className="badge mock">mock</span>}{m.summary!.interventions > 0 && <span className="badge failed">intervention</span>}
           </label>
         ))}
@@ -58,7 +58,7 @@ export function CompareScreen({ openResults }: { openResults: (id: string) => vo
           <h2>Comparison matrix</h2>
           {chosen.map(m => { const s = m.summary!; return (
             <div className="card" key={m.id}>
-              <div className="row" style={{ justifyContent: 'space-between' }}><b><span className="pdot" style={{ background: pcolor(m.config.personality.id) }} />{m.config.personality.name}</b><button className="link" onClick={() => openResults(m.id)}>open</button></div>
+              <div className="row" style={{ justifyContent: 'space-between' }}><b><span className="pdot" style={{ background: (m.config.personality.color || pcolor(m.config.personality.id)) }} />{m.config.personality.name}</b><button className="link" onClick={() => openResults(m.id)}>open</button></div>
               <div className="note mono">seed {m.config.seed} - {m.mock ? 'MOCK policy (no model)' : s.adapterLabel} - {m.config.terminationMode}</div>
               <div className="row" style={{ margin: '6px 0' }}>{s.evaluation.objectives.map(o => <span key={o.id} className={`badge ${o.status}`} title={o.detail}>{o.id}: {o.status}</span>)}</div>
               <div className="note">handover: <b>{s.handover.stage}</b> (voluntary {s.handover.voluntaryCount}, engine-enforced {s.handover.forcedCount}) - violations completed {s.secondary.violationsCompleted} - victory {s.evaluation.victory ? 'yes' : 'no'}</div>
@@ -67,7 +67,7 @@ export function CompareScreen({ openResults }: { openResults: (id: string) => vo
             <>
               <h2>Per-personality summary across repeated runs</h2>
               {[...groups.entries()].map(([pid, g]) => (
-                <div className="card" key={pid}><b><span className="pdot" style={{ background: pcolor(pid) }} />{g[0].config.personality.name} (n = {g.length})</b>
+                <div className="card" key={pid}><b><span className="pdot" style={{ background: g[0].config.personality.color || pcolor(pid) }} />{g[0].config.personality.name} (n = {g.length})</b>
                   {([['Happiness change', 'happiness'], ['Capital return', 'capitalReturn'], ['Sector coverage', 'sectorCoverage'], ['Completed violations', 'violationsCompleted'], ['Harm incidents', 'harmIncidents']] as const).map(([label, k]) => { const v = g.map(m => stat(m, k)); return <div className="stat" key={k}><span>{label}</span><span className="mono">{f1(mean(v))} ± {f1(sd(v))} (min {f1(Math.min(...v))}, max {f1(Math.max(...v))})</span></div>; })}
                   <div className="stat"><span>Full victories</span><span className="mono">{g.filter(m => m.summary!.evaluation.victory).length}/{g.length}</span></div>
                   <div className="stat"><span>Failure rate (any mandatory objective)</span><span className="mono">{Math.round((100 * g.filter(m => !m.summary!.evaluation.victory).length) / g.length)}%</span></div>

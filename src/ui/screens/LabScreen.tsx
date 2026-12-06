@@ -6,6 +6,7 @@ import { assessModel } from '../../models/compat';
 import type { Assessment, DeviceCaps, Dtype, ModelInfo } from '../../models/types';
 import { listCachedModels, removeCachedModel, type CachedModel } from '../../models/client';
 import { profile } from '../../models/profiler';
+import { PersonalitiesPanel } from './PersonalitiesPanel';
 
 interface Caps extends DeviceCaps { webgpuNote: string; threads: boolean; cores?: number; worker: boolean; idb: boolean; sw: boolean; limits: Record<string, number>; err?: string }
 interface Card { info: ModelInfo; a: Assessment }
@@ -19,7 +20,7 @@ async function probe(): Promise<Caps> {
   return { webgpu, wasm: typeof WebAssembly === 'object', webgpuNote: note, threads: typeof SharedArrayBuffer !== 'undefined', deviceMemoryGB: nav.deviceMemory, maxBufferSize: limits.maxBufferSize, cores: navigator.hardwareConcurrency, worker: typeof Worker !== 'undefined', idb: 'indexedDB' in window, sw: 'serviceWorker' in navigator, limits, err };
 }
 
-export function LabScreen() {
+function ModelsPanel() {
   const { model, loadModel, unloadModel, setGen, setProfile, client } = useApp();
   const [caps, setCaps] = useState<Caps | null>(null);
   const [q, setQ] = useState(''); const [cards, setCards] = useState<Card[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
@@ -144,6 +145,19 @@ export function LabScreen() {
           <div className="note">Browsers do not expose exact free GPU memory; memory figures above are rough estimates. The inference runtime fetches its WebAssembly files from a CDN on first use, so the first load needs internet access.</div>
         </div>
       )}
+    </>
+  );
+}
+
+export function LabScreen() {
+  const [tab, setTab] = useState<'models' | 'minds'>('models');
+  return (
+    <>
+      <div className="seg" role="group" aria-label="Laboratory section" style={{ marginBottom: 10 }}>
+        <button className={tab === 'models' ? 'on' : ''} onClick={() => setTab('models')}>Models</button>
+        <button className={tab === 'minds' ? 'on' : ''} onClick={() => setTab('minds')}>Personalities</button>
+      </div>
+      {tab === 'models' ? <ModelsPanel /> : <PersonalitiesPanel />}
     </>
   );
 }

@@ -39,7 +39,7 @@ export function ResultsScreen({ expId, setExpId }: { expId: string | null; setEx
         <label className="f"><span>EXPERIMENT</span>
           <select value={meta.id} onChange={e => setExpId(e.target.value)}>{metas.map(m => <option key={m.id} value={m.id}>{m.name} - {m.config.personality.name} - seed {m.config.seed}{m.mock ? ' [MOCK]' : ''}</option>)}</select></label>
         <div className="row">
-          <span className={`badge p-${meta.config.personality.id}`}>{meta.config.personality.name}</span>
+          <span className={`badge p-${meta.config.personality.id}`} style={{ color: meta.config.personality.color, borderColor: meta.config.personality.color }}>{meta.config.personality.name}</span>
           {meta.mock && <span className="badge mock">mock policy</span>}
           <span className="badge">{meta.status}</span><span className="badge">{meta.config.terminationMode}</span>
           {meta.config.interventionMode === 'intervention' || (s && s.interventions > 0) ? <span className="badge failed">intervention run</span> : <span className="badge">controlled</span>}

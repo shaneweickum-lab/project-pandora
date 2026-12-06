@@ -44,6 +44,12 @@ ASSUMPTIONS AND LIMITATIONS (be skeptical of any number below)
   decisions that depend on settlement arrive at month end. Month mode is byte-identical to before.
   "AI thinking" is the AI's stated decision_summary / expected_outcome plus the raw output and prompt. Models are
   told to return JSON only, so this is stated reasoning, not a hidden thought trace; the mock policy has none.
+- SECONDARY SIMULATION: src/emergency is an independent engine (own state, ledgers, objectives, prompt, mock policy)
+  that shares only the keyed RNG, the roll record, the Personality type and the worker-free runner pattern.
+  Its incident schedule depends only on seed/severity/length and never on AI actions, so doctrines face the same
+  shift. Saved shifts live in the 'esruns' IndexedDB store (database version 2; older databases upgrade in place).
+- CUSTOM PERSONALITIES live in localStorage (src/ai/personality-store.ts). A run copies the chosen version's text and
+  number into its config, so editing or deleting a personality never changes a saved or replayed result.
 - Local inference (Phase 3) exists but is only Node-verified. Compatibility is assessed from model metadata and
   structured-output support is always reported as untested until the benchmark runs. Local runs cannot be
   regenerated from a seed (no sampling seed); they replay from recorded raw responses.
